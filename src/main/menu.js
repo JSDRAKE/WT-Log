@@ -50,6 +50,13 @@ export function createAppMenu(getWindow) {
       ]
     },
     {
+      label: 'Propagación',
+      submenu: [
+        menuItem('Datos Solares y Propagación', 'menu:propagacion'),
+        menuItem('Mapa de Propagación DR2W', 'menu:mapa-propagacion')
+      ]
+    },
+    {
       label: 'Ayuda',
       submenu: [
         menuItem('Manual', 'menu:manual'),
