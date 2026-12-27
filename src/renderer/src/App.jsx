@@ -7,14 +7,41 @@ import { SettingsModal } from './components/SettingsModal'
 import { AboutModal } from './components/AboutModal'
 import { SpaceWeatherPanel } from './components/SpaceWeatherPanel'
 import { PropagationMapModal } from './components/PropagationMapModal'
+import { ProfileSetupModal } from './components/ProfileSetupModal'
 import './styles/index.css'
 
 function App() {
-  const { contacts, add, remove } = useContacts()
+  const [operator, setOperator] = useState('')
+  const { contacts, add, remove } = useContacts(operator)
   const [showSettings, setShowSettings] = useState(false)
   const [showAbout, setShowAbout] = useState(false)
   const [showPropagation, setShowPropagation] = useState(false)
   const [showMap, setShowMap] = useState(false)
+  const [needsProfile, setNeedsProfile] = useState(false)
+  const [operators, setOperators] = useState([])
+
+  const refreshOperators = () =>
+    window.api.operators.list().then((ops) => {
+      setOperators(ops)
+      return ops
+    })
+
+  useEffect(() => {
+    window.api.settings.getAll().then((s) => {
+      if (s.active_operator) setOperator(s.active_operator)
+    })
+    refreshOperators().then((ops) => {
+      if (ops.length === 0) setNeedsProfile(true)
+    })
+  }, [])
+
+  const activeProfile = operators.find((o) => o.callsign === operator)
+  const hasDb = !!activeProfile?.hasDb
+
+  const changeOperator = (callsign) => {
+    setOperator(callsign)
+    window.api.settings.set('active_operator', callsign)
+  }
 
   useEffect(() => {
     const offSettings = window.api.onMenu('menu:configuracion', () => setShowSettings(true))
@@ -39,10 +66,34 @@ function App() {
         <UtcClock />
       </header>
 
-      <ContactForm onAdd={add} />
+      <ContactForm onAdd={add} operator={operator} hasDb={hasDb} />
+      <div className="active-db-bar">
+        <span className="active-db-label">Perfil</span>
+        <strong>{operator || '— Sin perfil —'}</strong>
+        {hasDb && (
+          <>
+            <span className="active-db-sep">·</span>
+            <span className="active-db-label">Base de datos</span>
+            <code title={activeProfile.dbPath}>{activeProfile.dbPath?.split(/[\\/]/).pop()}</code>
+          </>
+        )}
+        {!operator && <span className="settings-hint">Creá un perfil en Configuración.</span>}
+        {operator && !hasDb && (
+          <span className="settings-hint">Este perfil no tiene base de datos.</span>
+        )}
+      </div>
       <ContactTable contacts={contacts} onDelete={remove} />
 
-      {showSettings && <SettingsModal onClose={() => setShowSettings(false)} />}
+      {showSettings && (
+        <SettingsModal
+          onClose={() => {
+            setShowSettings(false)
+            refreshOperators()
+          }}
+          operator={operator}
+          onOperatorChange={changeOperator}
+        />
+      )}
       {showAbout && <AboutModal onClose={() => setShowAbout(false)} />}
       {showPropagation && (
         <div className="modal-overlay" onClick={() => setShowPropagation(false)}>
@@ -59,6 +110,15 @@ function App() {
         </div>
       )}
       {showMap && <PropagationMapModal onClose={() => setShowMap(false)} />}
+      {needsProfile && (
+        <ProfileSetupModal
+          onClose={() => setNeedsProfile(false)}
+          onCreate={() => {
+            setNeedsProfile(false)
+            setShowSettings(true)
+          }}
+        />
+      )}
     </div>
   )
 }
