@@ -1,8 +1,25 @@
-import { contextBridge } from 'electron'
+import { contextBridge, ipcRenderer } from 'electron'
 import { electronAPI } from '@electron-toolkit/preload'
 
 // Custom APIs for renderer
-const api = {}
+const api = {
+  contacts: {
+    list: () => ipcRenderer.invoke('contacts:list'),
+    add: (contact) => ipcRenderer.invoke('contacts:add', contact),
+    remove: (id) => ipcRenderer.invoke('contacts:delete', id)
+  },
+  settings: {
+    getAll: () => ipcRenderer.invoke('settings:getAll'),
+    set: (key, value) => ipcRenderer.invoke('settings:set', key, value)
+  },
+  dbInfo: () => ipcRenderer.invoke('db:info'),
+  appInfo: () => ipcRenderer.invoke('app:info'),
+  onMenu: (channel, callback) => {
+    const listener = () => callback()
+    ipcRenderer.on(channel, listener)
+    return () => ipcRenderer.removeListener(channel, listener)
+  }
+}
 
 // Use `contextBridge` APIs to expose Electron APIs to
 // renderer only if context isolation is enabled, otherwise
