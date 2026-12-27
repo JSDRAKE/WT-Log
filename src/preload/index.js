@@ -14,6 +14,9 @@ const api = {
   },
   dbInfo: () => ipcRenderer.invoke('db:info'),
   appInfo: () => ipcRenderer.invoke('app:info'),
+  spacewx: {
+    current: () => ipcRenderer.invoke('spacewx:current')
+  },
   onMenu: (channel, callback) => {
     const listener = () => callback()
     ipcRenderer.on(channel, listener)
