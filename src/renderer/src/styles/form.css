@@ -99,6 +99,28 @@ button.delete:hover {
   filter: none;
 }
 
+.form-actions {
+  display: flex;
+  gap: 10px;
+  align-items: flex-end;
+}
+
+.form-actions button {
+  flex: 0 0 auto;
+}
+
+button.btn-clear {
+  background: transparent;
+  color: #9aa3b8;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+}
+
+button.btn-clear:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: #e6e8ee;
+  filter: none;
+}
+
 .error {
   color: #ff6b5e;
   margin: 10px 0 0;
