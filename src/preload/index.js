@@ -4,19 +4,29 @@ import { electronAPI } from '@electron-toolkit/preload'
 // Custom APIs for renderer
 const api = {
   contacts: {
-    list: () => ipcRenderer.invoke('contacts:list'),
+    list: (operator) => ipcRenderer.invoke('contacts:list', operator),
     add: (contact) => ipcRenderer.invoke('contacts:add', contact),
-    remove: (id) => ipcRenderer.invoke('contacts:delete', id)
+    remove: (id, operator) => ipcRenderer.invoke('contacts:delete', id, operator)
+  },
+  operators: {
+    list: () => ipcRenderer.invoke('operators:list'),
+    add: (callsign, name) => ipcRenderer.invoke('operators:add', callsign, name),
+    remove: (callsign) => ipcRenderer.invoke('operators:remove', callsign)
   },
   settings: {
-    getAll: () => ipcRenderer.invoke('settings:getAll'),
-    set: (key, value) => ipcRenderer.invoke('settings:set', key, value)
+    getAll: (owner) => ipcRenderer.invoke('settings:getAll', owner),
+    set: (key, value, owner) => ipcRenderer.invoke('settings:set', key, value, owner)
   },
   dbInfo: () => ipcRenderer.invoke('db:info'),
+  listStationDbs: () => ipcRenderer.invoke('db:listStations'),
+  createStationDb: (callsign, dir) => ipcRenderer.invoke('db:createStation', callsign, dir),
+  pickDirectory: (defaultPath) => ipcRenderer.invoke('dialog:pickDirectory', defaultPath),
   appInfo: () => ipcRenderer.invoke('app:info'),
   spacewx: {
     current: () => ipcRenderer.invoke('spacewx:current')
   },
+  checkService: (service, owner) => ipcRenderer.invoke('services:check', service, owner),
+  lookupCallsign: (callsign, owner) => ipcRenderer.invoke('services:lookup', callsign, owner),
   onMenu: (channel, callback) => {
     const listener = () => callback()
     ipcRenderer.on(channel, listener)
