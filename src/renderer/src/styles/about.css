@@ -80,3 +80,20 @@
   margin-top: 22px;
   width: 100%;
 }
+
+.profile-setup-create {
+  margin-top: 18px;
+  width: 100%;
+  background: linear-gradient(135deg, #ffb300, #ff8f00);
+  border: none;
+  border-radius: 8px;
+  color: #1a1200;
+  font-weight: 700;
+  font-size: 0.9rem;
+  padding: 10px;
+  cursor: pointer;
+}
+
+.profile-setup-create:hover {
+  filter: brightness(1.1);
+}
