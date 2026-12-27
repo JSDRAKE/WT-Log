@@ -1,0 +1,106 @@
+.form {
+  background: rgba(20, 24, 34, 0.85);
+  border: 1px solid rgba(255, 179, 0, 0.2);
+  border-radius: 10px;
+  padding: 18px;
+  margin-bottom: 22px;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.35);
+}
+
+.row {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  color: #9aa3b8;
+  flex: 1;
+  min-width: 110px;
+}
+
+label.grow {
+  flex: 2;
+}
+
+input,
+select {
+  padding: 7px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 6px;
+  background: #12151d;
+  color: #e6e8ee;
+  font-size: 0.9rem;
+  font-family: inherit;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+
+input:focus,
+select:focus {
+  outline: none;
+  border-color: #ffb300;
+  box-shadow: 0 0 0 2px rgba(255, 179, 0, 0.15);
+}
+
+input[type='datetime-local'],
+input[type='number'] {
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+}
+
+input::placeholder {
+  color: #5a627a;
+}
+
+button {
+  align-self: flex-end;
+  padding: 8px 20px;
+  border: none;
+  border-radius: 6px;
+  background: linear-gradient(135deg, #ffb300, #ff8f00);
+  color: #1a1200;
+  font-size: 0.85rem;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  cursor: pointer;
+  transition:
+    filter 0.15s,
+    transform 0.05s;
+}
+
+button:hover {
+  filter: brightness(1.1);
+}
+
+button:active {
+  transform: translateY(1px);
+}
+
+button.delete {
+  background: transparent;
+  color: #ff6b5e;
+  border: 1px solid rgba(255, 107, 94, 0.4);
+  padding: 4px 10px;
+  font-size: 0.72rem;
+  letter-spacing: 0.5px;
+}
+
+button.delete:hover {
+  background: rgba(255, 107, 94, 0.12);
+  filter: none;
+}
+
+.error {
+  color: #ff6b5e;
+  margin: 10px 0 0;
+  font-size: 0.85rem;
+}
