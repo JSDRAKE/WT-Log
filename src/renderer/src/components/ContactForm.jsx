@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import PropTypes from 'prop-types'
 import { useSettings } from '../hooks/useSettings'
 
@@ -52,6 +52,7 @@ export function ContactForm({ onAdd }) {
   const [band, setBand] = useState('40m')
   const [error, setError] = useState('')
   const [datetimeDirty, setDatetimeDirty] = useState(false)
+  const callsignRef = useRef(null)
   const { settings } = useSettings()
 
   useEffect(() => {
@@ -121,6 +122,7 @@ export function ContactForm({ onAdd }) {
       })
       setForm({ ...emptyForm, datetime: nowUtc(), frequency_khz: form.frequency_khz })
       setDatetimeDirty(false)
+      callsignRef.current?.focus()
     } catch (err) {
       setError(err.message)
     }
@@ -175,6 +177,7 @@ export function ContactForm({ onAdd }) {
         <label>
           Indicativo
           <input
+            ref={callsignRef}
             type="text"
             placeholder="e.g. LU1ABC"
             value={form.callsign}
