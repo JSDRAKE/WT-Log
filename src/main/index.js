@@ -11,6 +11,7 @@ import {
   getDbInfo
 } from './db'
 import { createAppMenu } from './menu'
+import { getSpaceWeather } from './spacewx'
 
 let mainWindow
 
@@ -71,6 +72,7 @@ app.whenReady().then(() => {
   ipcMain.handle('settings:set', (_event, key, value) => setSetting(key, value))
   ipcMain.handle('db:info', () => getDbInfo())
   ipcMain.handle('app:info', () => ({ version: app.getVersion() }))
+  ipcMain.handle('spacewx:current', () => getSpaceWeather())
 
   createWindow()
   createAppMenu(() => mainWindow)
