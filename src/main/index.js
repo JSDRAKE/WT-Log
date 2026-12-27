@@ -1,4 +1,4 @@
-import { app, shell, BrowserWindow, ipcMain } from 'electron'
+import { app, shell, BrowserWindow, ipcMain, dialog } from 'electron'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
@@ -6,14 +6,33 @@ import {
   listContacts,
   addContact,
   deleteContact,
+  listOperators,
+  addOperator,
+  deleteOperator,
   getAllSettings,
   setSetting,
-  getDbInfo
+  getDbInfo,
+  listStationDbs,
+  createStationDb
 } from './db'
 import { createAppMenu } from './menu'
 import { getSpaceWeather } from './spacewx'
+import { checkService, lookupCallsign } from './services'
 
 let mainWindow
+
+const gotLock = app.requestSingleInstanceLock()
+
+if (!gotLock) {
+  app.quit()
+} else {
+  app.on('second-instance', () => {
+    if (mainWindow) {
+      if (mainWindow.isMinimized()) mainWindow.restore()
+      mainWindow.focus()
+    }
+  })
+}
 
 function createWindow() {
   // Create the browser window.
@@ -65,14 +84,29 @@ app.whenReady().then(() => {
   ipcMain.on('ping', () => console.log('pong'))
 
   // Contacts (QSO logbook)
-  ipcMain.handle('contacts:list', () => listContacts())
+  ipcMain.handle('contacts:list', (_event, operator) => listContacts(operator))
   ipcMain.handle('contacts:add', (_event, contact) => addContact(contact))
-  ipcMain.handle('contacts:delete', (_event, id) => deleteContact(id))
-  ipcMain.handle('settings:getAll', () => getAllSettings())
-  ipcMain.handle('settings:set', (_event, key, value) => setSetting(key, value))
+  ipcMain.handle('contacts:delete', (_event, id, operator) => deleteContact(id, operator))
+  ipcMain.handle('operators:list', () => listOperators())
+  ipcMain.handle('operators:add', (_event, callsign, name) => addOperator(callsign, name))
+  ipcMain.handle('operators:remove', (_event, callsign) => deleteOperator(callsign))
+  ipcMain.handle('settings:getAll', (_event, owner) => getAllSettings(owner))
+  ipcMain.handle('settings:set', (_event, key, value, owner) => setSetting(key, value, owner))
   ipcMain.handle('db:info', () => getDbInfo())
+  ipcMain.handle('db:listStations', () => listStationDbs())
+  ipcMain.handle('db:createStation', (_event, callsign, dir) => createStationDb(callsign, dir))
+  ipcMain.handle('dialog:pickDirectory', async (_event, defaultPath) => {
+    const result = await dialog.showOpenDialog(mainWindow, {
+      title: 'Elegir carpeta para la base de datos',
+      properties: ['openDirectory', 'createDirectory'],
+      defaultPath: defaultPath || undefined
+    })
+    return result.canceled ? null : result.filePaths[0]
+  })
   ipcMain.handle('app:info', () => ({ version: app.getVersion() }))
   ipcMain.handle('spacewx:current', () => getSpaceWeather())
+  ipcMain.handle('services:check', (_event, service, owner) => checkService(service, owner))
+  ipcMain.handle('services:lookup', (_event, callsign, owner) => lookupCallsign(callsign, owner))
 
   createWindow()
   createAppMenu(() => mainWindow)
