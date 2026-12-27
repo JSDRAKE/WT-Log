@@ -2,14 +2,25 @@ import { app, shell, BrowserWindow, ipcMain } from 'electron'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
+import {
+  listContacts,
+  addContact,
+  deleteContact,
+  getAllSettings,
+  setSetting,
+  getDbInfo
+} from './db'
+import { createAppMenu } from './menu'
+
+let mainWindow
 
 function createWindow() {
   // Create the browser window.
-  const mainWindow = new BrowserWindow({
+  mainWindow = new BrowserWindow({
     width: 900,
-    height: 670,
+    height: 700,
     show: false,
-    autoHideMenuBar: true,
+    autoHideMenuBar: false,
     ...(process.platform === 'linux' ? { icon } : {}),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
@@ -52,7 +63,17 @@ app.whenReady().then(() => {
   // IPC test
   ipcMain.on('ping', () => console.log('pong'))
 
+  // Contacts (QSO logbook)
+  ipcMain.handle('contacts:list', () => listContacts())
+  ipcMain.handle('contacts:add', (_event, contact) => addContact(contact))
+  ipcMain.handle('contacts:delete', (_event, id) => deleteContact(id))
+  ipcMain.handle('settings:getAll', () => getAllSettings())
+  ipcMain.handle('settings:set', (_event, key, value) => setSetting(key, value))
+  ipcMain.handle('db:info', () => getDbInfo())
+  ipcMain.handle('app:info', () => ({ version: app.getVersion() }))
+
   createWindow()
+  createAppMenu(() => mainWindow)
 
   app.on('activate', function () {
     // On macOS it's common to re-create a window in the app when the
