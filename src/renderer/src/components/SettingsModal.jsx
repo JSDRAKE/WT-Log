@@ -62,7 +62,30 @@ const SECTIONS = [
       {
         id: 'bd-externa',
         label: 'Base de Datos Externo',
-        note: 'Integración con bases de datos externas. Próximamente.'
+        fields: [
+          { type: 'title', label: 'QRZ.com Logbook' },
+          {
+            row: [
+              {
+                key: 'ext_qrz_key',
+                label: 'API Key del Logbook',
+                type: 'password',
+                placeholder: 'XXXX-XXXX-XXXX-XXXX'
+              }
+            ]
+          },
+          { type: 'service', service: 'qrzlog' },
+          {
+            key: 'ext_qrz_upload',
+            label: 'Subir QSOs a QRZ automáticamente (espera 60 s antes de subir)',
+            type: 'checkbox'
+          },
+          { type: 'action', action: 'qrzPending', label: 'Subir QSOs pendientes a QRZ' },
+          {
+            type: 'note',
+            label: 'La API Key se obtiene en logbook.qrz.com/logbook (requiere suscripción QRZ).'
+          }
+        ]
       }
     ]
   },
@@ -238,6 +261,40 @@ function ServiceCheck({ service, operator }) {
 
 ServiceCheck.propTypes = {
   service: PropTypes.string.isRequired,
+  operator: PropTypes.string
+}
+
+function QrzUploadButton({ operator }) {
+  const [status, setStatus] = useState(null)
+
+  const handleUpload = async () => {
+    setStatus({ running: true })
+    const result = await window.api.uploadQrzPending(operator)
+    setStatus({ running: false, result })
+    window.dispatchEvent(new Event('wtlog:contacts-refresh'))
+  }
+
+  return (
+    <div className="service-check">
+      <button
+        type="button"
+        className="service-test"
+        onClick={handleUpload}
+        disabled={status?.running || !operator}
+      >
+        {status?.running ? 'Subiendo…' : 'Subir QSOs pendientes a QRZ'}
+      </button>
+      {status?.result && (
+        <span className={`service-status ${status.result.failed ? 'fail' : 'ok'}`}>
+          {status.result.uploaded} subidos, {status.result.failed} fallidos
+          {status.result.errors?.length ? ` — ${status.result.errors[0]}` : ''}
+        </span>
+      )}
+    </div>
+  )
+}
+
+QrzUploadButton.propTypes = {
   operator: PropTypes.string
 }
 
@@ -541,6 +598,12 @@ export function SettingsModal({ onClose, operator, onOperatorChange }) {
                   </h4>
                 ) : field.type === 'service' ? (
                   <ServiceCheck key={field.service} service={field.service} operator={operator} />
+                ) : field.type === 'note' ? (
+                  <p className="settings-hint" key={field.label}>
+                    {field.label}
+                  </p>
+                ) : field.type === 'action' ? (
+                  <QrzUploadButton key={field.action} operator={operator} />
                 ) : field.row ? (
                   <div className="settings-row" key={field.row.map((f) => f.key).join('-')}>
                     {field.row.map((f) => (
