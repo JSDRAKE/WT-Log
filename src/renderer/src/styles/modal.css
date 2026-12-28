@@ -459,3 +459,134 @@
   border-color: rgba(255, 80, 80, 0.5);
   color: #ff6b6b;
 }
+
+/* Export ADIF modal */
+.export-modal {
+  width: min(420px, 92vw);
+  height: auto;
+  flex-direction: column;
+  padding: 0;
+}
+
+.export-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 20px 0;
+}
+
+.export-modal-header h2 {
+  margin: 0;
+  font-size: 1rem;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: #ffb300;
+}
+
+.export-modal-body {
+  padding: 14px 20px;
+}
+
+.export-modal-info {
+  margin: 0 0 12px;
+  font-size: 0.85rem;
+  color: #c6cbd8;
+}
+
+.export-dates {
+  display: flex;
+  gap: 12px;
+}
+
+.export-dates label {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  color: #8b93a7;
+}
+
+.export-dates input {
+  padding: 7px 10px;
+  background: rgba(0, 0, 0, 0.3);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 6px;
+  color: #e6e8ee;
+  font-size: 0.85rem;
+  color-scheme: dark;
+}
+
+.export-dates input:focus {
+  outline: none;
+  border-color: rgba(255, 179, 0, 0.5);
+}
+
+.export-modal-hint {
+  margin: 10px 0 0;
+  font-size: 0.75rem;
+  color: #8b93a7;
+}
+
+.export-result {
+  margin: 12px 0 0;
+  font-size: 0.82rem;
+  padding: 8px 10px;
+  border-radius: 6px;
+}
+
+.export-result.ok {
+  color: #7ec98f;
+  background: rgba(126, 201, 143, 0.08);
+  border: 1px solid rgba(126, 201, 143, 0.25);
+}
+
+.export-result.err {
+  color: #ff8a80;
+  background: rgba(255, 107, 94, 0.08);
+  border: 1px solid rgba(255, 107, 94, 0.25);
+}
+
+.export-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 0 20px 18px;
+}
+
+.export-modal-actions button {
+  padding: 8px 18px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  border-radius: 7px;
+  cursor: pointer;
+}
+
+.export-modal-actions .btn-secondary {
+  background: transparent;
+  color: #9aa3b8;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+}
+
+.export-modal-actions .btn-secondary:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.06);
+  color: #e6e8ee;
+}
+
+.export-modal-actions .btn-primary {
+  background: linear-gradient(135deg, #ffb300, #ff8f00);
+  color: #141823;
+  border: none;
+}
+
+.export-modal-actions .btn-primary:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.export-modal-actions button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
