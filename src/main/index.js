@@ -1,5 +1,6 @@
 import { app, shell, BrowserWindow, ipcMain, dialog } from 'electron'
 import { join } from 'path'
+import { writeFileSync } from 'fs'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 import {
@@ -15,11 +16,15 @@ import {
   listStationDbs,
   createStationDb,
   getContact,
-  setContactUploadState
+  setContactUploadState,
+  updateContact,
+  findContactByExternalId
 } from './db'
 import { createAppMenu } from './menu'
 import { getSpaceWeather } from './spacewx'
-import { checkService, lookupCallsign, uploadQrz } from './services'
+import { checkService, lookupCallsign, uploadQrz, contactsToAdif } from './services'
+import { startWsJtx, stopWsJtx } from './wsjtx'
+import { startN1mm, stopN1mm } from './n1mm'
 
 let mainWindow
 
@@ -53,6 +58,213 @@ async function processPendingUploads() {
         setContactUploadState(contact.id, op.callsign, 'qrz', { ok: false, error: err.message })
       }
     }
+  }
+}
+
+// Saves a contact and, when the profile has QRZ auto-upload enabled,
+// marks it pending for the delayed upload queue.
+function insertContactWithUploadQueue(contact) {
+  const result = addContact(contact)
+  try {
+    const settings = getAllSettings(contact.operator)
+    if (settings.ext_qrz_upload === '1' && settings.ext_qrz_key) {
+      setContactUploadState(result.id, contact.operator, 'qrz', { pending: true })
+    }
+  } catch {
+    // state marking is best-effort
+  }
+  return result
+}
+
+// Resolves which profile an externally received QSO belongs to: the
+// profile matching the sender's "my call", else the active profile,
+// else the first one.
+function resolveExternalOperator(myCall) {
+  const operators = listOperators()
+  if (operators.length === 0) return ''
+  const call = (myCall || '').toUpperCase()
+  const match = operators.find((o) => o.callsign === call)
+  if (match) return match.callsign
+  const active = getAllSettings(null).active_operator
+  return operators.find((o) => o.callsign === active)?.callsign || operators[0].callsign
+}
+
+function notifyContactsChanged() {
+  mainWindow?.webContents.send('contacts:changed')
+}
+
+// Keys of externally received QSOs currently being processed (dedup
+// guard across the async lookup gap).
+const externalInFlight = new Set()
+
+// Fills missing name/locator via the configured external lookup services
+// (QRZ first, HAMQTH fallback) for contacts received from external apps.
+async function enrichWithLookup(callsign, operator, fields) {
+  if (!callsign || (fields.name && fields.locator)) return fields
+  try {
+    const res = await lookupCallsign(callsign, operator)
+    console.log(`[lookup] ${callsign} (${operator}):`, JSON.stringify(res))
+    if (res.ok) {
+      return {
+        ...fields,
+        name: fields.name || res.name || '',
+        locator: fields.locator || res.locator || ''
+      }
+    }
+  } catch {
+    // lookup is best-effort
+  }
+  return fields
+}
+
+// WSJT-X/JTDX UDP listener — receives "QSO Logged" datagrams and stores
+// them in the matching profile's database.
+async function handleWsJtxQso(qso) {
+  console.log('[wsjtx] QSO recibido:', qso.callsign, qso.myCall)
+  const operator = resolveExternalOperator(qso.myCall)
+  if (!operator) return
+  const iso = new Date(qso.datetime).getTime()
+  const duplicate = listContacts(operator).some(
+    (c) => c.callsign === qso.callsign && Math.abs(new Date(c.datetime).getTime() - iso) < 120_000
+  )
+  if (duplicate) return
+  const settings = getAllSettings(operator)
+  const flightKey = `${operator}|${qso.callsign}|${new Date(qso.datetime).getTime()}`
+  if (externalInFlight.has(flightKey)) return
+  externalInFlight.add(flightKey)
+  try {
+    const enriched = await enrichWithLookup(qso.callsign, operator, {
+      datetime: qso.datetime,
+      frequency_khz: qso.frequency_khz,
+      mode: qso.mode,
+      callsign: qso.callsign,
+      name: qso.name,
+      rst_sent: qso.rst_sent,
+      rst_rcvd: qso.rst_rcvd,
+      locator: qso.locator,
+      station: settings.station_name || qso.station || '',
+      operator,
+      notes: qso.notes
+    })
+    insertContactWithUploadQueue(enriched)
+    notifyContactsChanged()
+  } finally {
+    externalInFlight.delete(flightKey)
+  }
+}
+
+// N1MM/DXLog UDP listener — contactinfo adds, contactreplace updates
+// and contactdelete removals, matched by the packet's GUID stored in
+// ext_state.n1mm.id.
+async function handleN1mmMessage(msg) {
+  console.log('[n1mm]', msg.action, msg.callsign, msg.myCall)
+  const operator = resolveExternalOperator(msg.myCall)
+  if (!operator) return
+
+  if (msg.action === 'delete') {
+    const existing =
+      findContactByExternalId(operator, 'n1mm', msg.id) ||
+      listContacts(operator).find((c) => {
+        const ref = msg.oldDateTime || msg.datetime
+        return (
+          c.callsign === msg.callsign &&
+          ref &&
+          Math.abs(new Date(c.datetime).getTime() - new Date(ref).getTime()) < 120_000
+        )
+      })
+    if (existing) {
+      deleteContact(existing.id, operator)
+      notifyContactsChanged()
+    }
+    return
+  }
+
+  if (msg.action === 'replace') {
+    const existing =
+      findContactByExternalId(operator, 'n1mm', msg.id) ||
+      listContacts(operator).find((c) => {
+        const ref = msg.oldDateTime || msg.datetime
+        return (
+          c.callsign === (msg.oldCallsign || msg.callsign) &&
+          ref &&
+          Math.abs(new Date(c.datetime).getTime() - new Date(ref).getTime()) < 120_000
+        )
+      })
+    if (existing) {
+      updateContact(existing.id, operator, {
+        datetime: msg.datetime,
+        frequency_khz: msg.frequency_khz,
+        mode: msg.mode,
+        callsign: msg.callsign,
+        name: msg.name,
+        rst_sent: msg.rst_sent,
+        rst_rcvd: msg.rst_rcvd,
+        locator: msg.locator,
+        notes: msg.notes,
+        station: getAllSettings(operator).station_name || msg.station || ''
+      })
+      notifyContactsChanged()
+    }
+    return
+  }
+
+  // contactinfo — new QSO
+  if (!msg.datetime) return
+  const iso = new Date(msg.datetime).getTime()
+  const already =
+    findContactByExternalId(operator, 'n1mm', msg.id) ||
+    listContacts(operator).find(
+      (c) => c.callsign === msg.callsign && Math.abs(new Date(c.datetime).getTime() - iso) < 120_000
+    )
+  if (already) return
+  const flightKey = `${operator}|${msg.callsign}|${iso}|n1mm`
+  if (externalInFlight.has(flightKey)) return
+  externalInFlight.add(flightKey)
+  try {
+    const fields = await enrichWithLookup(msg.callsign, operator, {
+      datetime: msg.datetime,
+      frequency_khz: msg.frequency_khz,
+      mode: msg.mode,
+      callsign: msg.callsign,
+      name: msg.name,
+      rst_sent: msg.rst_sent,
+      rst_rcvd: msg.rst_rcvd,
+      locator: msg.locator,
+      station: getAllSettings(operator).station_name || msg.station || '',
+      operator,
+      notes: msg.notes
+    })
+    const result = insertContactWithUploadQueue(fields)
+    if (msg.id) setContactUploadState(result.id, operator, 'n1mm', { id: msg.id })
+    notifyContactsChanged()
+  } finally {
+    externalInFlight.delete(flightKey)
+  }
+}
+
+function refreshN1mmListener() {
+  const global = getAllSettings(null)
+  const op = global.active_operator || ''
+  const s = op ? getAllSettings(op) : {}
+  const enabled = s.n1mm_udp_enabled === '1'
+  const port = parseInt(s.n1mm_udp_port, 10) || 12060
+  if (enabled && op) {
+    startN1mm({ port, onMessage: handleN1mmMessage })
+  } else {
+    stopN1mm()
+  }
+}
+
+function refreshWsJtxListener() {
+  const global = getAllSettings(null)
+  const op = global.active_operator || ''
+  const s = op ? getAllSettings(op) : {}
+  const enabled = s.swjtx_udp_enabled === '1'
+  const port = parseInt(s.swjtx_udp_port, 10) || 2237
+  if (enabled && op) {
+    startWsJtx({ port, onQso: handleWsJtxQso })
+  } else {
+    stopWsJtx()
   }
 }
 
@@ -121,19 +333,9 @@ app.whenReady().then(() => {
   // Contacts (QSO logbook)
   ipcMain.handle('contacts:list', (_event, operator) => listContacts(operator))
   ipcMain.handle('contacts:add', (_event, contact) => {
-    const result = addContact(contact)
     // The QSO is only queued for upload — processPendingUploads sends it
     // after UPLOAD_DELAY_MS so the contact can still be deleted/edited.
-    try {
-      const settings = getAllSettings(contact.operator)
-      if (settings.ext_qrz_upload === '1' && settings.ext_qrz_key) {
-        setContactUploadState(result.id, contact.operator, 'qrz', { pending: true })
-        return { ...result, upload: { pending: true } }
-      }
-    } catch {
-      // state marking is best-effort
-    }
-    return result
+    return insertContactWithUploadQueue(contact)
   })
   ipcMain.handle('contacts:delete', (_event, id, operator) => deleteContact(id, operator))
 
@@ -190,7 +392,13 @@ app.whenReady().then(() => {
   ipcMain.handle('operators:add', (_event, callsign, name) => addOperator(callsign, name))
   ipcMain.handle('operators:remove', (_event, callsign) => deleteOperator(callsign))
   ipcMain.handle('settings:getAll', (_event, owner) => getAllSettings(owner))
-  ipcMain.handle('settings:set', (_event, key, value, owner) => setSetting(key, value, owner))
+  ipcMain.handle('settings:set', (_event, key, value, owner) => {
+    setSetting(key, value, owner)
+    if (key === 'active_operator' || key.startsWith('swjtx_') || key.startsWith('n1mm_')) {
+      refreshWsJtxListener()
+      refreshN1mmListener()
+    }
+  })
   ipcMain.handle('db:info', () => getDbInfo())
   ipcMain.handle('db:listStations', () => listStationDbs())
   ipcMain.handle('db:createStation', (_event, callsign, dir) => createStationDb(callsign, dir))
@@ -207,11 +415,43 @@ app.whenReady().then(() => {
   ipcMain.handle('services:check', (_event, service, owner) => checkService(service, owner))
   ipcMain.handle('services:lookup', (_event, callsign, owner) => lookupCallsign(callsign, owner))
 
+  ipcMain.handle('adif:export', async (_event, options = {}) => {
+    const { operator, from, to } = options
+    let contacts = listContacts(operator)
+    if (from || to) {
+      const fromTs = from ? new Date(`${from}T00:00:00`).getTime() : -Infinity
+      const toTs = to ? new Date(`${to}T23:59:59.999`).getTime() : Infinity
+      contacts = contacts.filter((c) => {
+        const t = new Date(c.datetime).getTime()
+        return t >= fromTs && t <= toTs
+      })
+    }
+    if (contacts.length === 0)
+      return { ok: false, message: 'No hay contactos para exportar en ese rango' }
+    const stationCall = getAllSettings(operator).station_name || operator || ''
+    const { adif, skipped } = contactsToAdif(contacts, stationCall, app.getVersion())
+    const now = new Date()
+    const pad = (n) => String(n).padStart(2, '0')
+    const stamp =
+      `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}` +
+      `-${pad(now.getHours())}${pad(now.getMinutes())}`
+    const result = await dialog.showSaveDialog(mainWindow, {
+      title: 'Exportar contactos a ADIF',
+      defaultPath: `${operator || 'wt-log'}-${stamp}.adi`,
+      filters: [{ name: 'ADIF', extensions: ['adi'] }]
+    })
+    if (result.canceled || !result.filePath) return { ok: false, canceled: true }
+    writeFileSync(result.filePath, adif, 'utf8')
+    return { ok: true, path: result.filePath, count: contacts.length - skipped.length, skipped }
+  })
+
   // Delayed external uploads: scans every 15 s and sends QSOs whose
   // pending mark is older than UPLOAD_DELAY_MS. Also catches uploads
   // queued in a previous session.
   setInterval(processPendingUploads, UPLOAD_SCAN_INTERVAL_MS)
   processPendingUploads()
+  refreshWsJtxListener()
+  refreshN1mmListener()
 
   createWindow()
   createAppMenu(() => mainWindow)
