@@ -74,7 +74,8 @@ function initSchema(db) {
       locator TEXT NOT NULL DEFAULT '',
       station TEXT NOT NULL DEFAULT '',
       operator TEXT NOT NULL DEFAULT '',
-      notes TEXT NOT NULL DEFAULT ''
+      notes TEXT NOT NULL DEFAULT '',
+      ext_state TEXT NOT NULL DEFAULT '{}'
     )
   `)
   db.exec(`
@@ -109,6 +110,9 @@ function initSchema(db) {
   if (!columns.includes('operator')) {
     db.exec("ALTER TABLE contacts ADD COLUMN operator TEXT NOT NULL DEFAULT ''")
     db.exec("UPDATE contacts SET operator = station WHERE operator = '' AND station != ''")
+  }
+  if (!columns.includes('ext_state')) {
+    db.exec("ALTER TABLE contacts ADD COLUMN ext_state TEXT NOT NULL DEFAULT '{}'")
   }
 
   const operatorColumns = db
@@ -206,6 +210,27 @@ export function deleteContact(id, operator) {
   getDb(operator || null)
     .prepare('DELETE FROM contacts WHERE id = ?')
     .run(id)
+}
+
+export function getContact(id, operator) {
+  if (!operator || !stationDbExists(operator)) return null
+  return getDb(operator).prepare('SELECT * FROM contacts WHERE id = ?').get(id) || null
+}
+
+// ext_state is a JSON map: { "<service>": { ok, logid?, error?, at } }
+export function setContactUploadState(id, operator, service, state) {
+  const contact = getContact(id, operator)
+  if (!contact) return
+  let ext = {}
+  try {
+    ext = JSON.parse(contact.ext_state || '{}')
+  } catch {
+    // corrupted state — start fresh
+  }
+  ext[service] = { ...state, at: new Date().toISOString() }
+  getDb(operator)
+    .prepare('UPDATE contacts SET ext_state = ? WHERE id = ?')
+    .run(JSON.stringify(ext), id)
 }
 
 export function stationDbExists(callsign) {
