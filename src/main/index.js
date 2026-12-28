@@ -22,10 +22,17 @@ import {
 } from './db'
 import { createAppMenu } from './menu'
 import { getSpaceWeather } from './spacewx'
-import { checkService, lookupCallsign, uploadQrz, contactsToAdif } from './services'
+import { checkService, lookupCallsign, uploadQrz, contactsToAdif, contactToAdif } from './services'
 import { autoUpdater } from 'electron-updater'
 import { startWsJtx, stopWsJtx } from './wsjtx'
-import { startN1mm, stopN1mm } from './n1mm'
+import {
+  startN1mm,
+  stopN1mm,
+  buildN1mmContactinfo,
+  buildN1mmContactdelete,
+  sendN1mmPacket
+} from './n1mm'
+import { randomUUID } from 'crypto'
 
 let mainWindow
 
@@ -145,9 +152,13 @@ async function handleWsJtxQso(qso) {
       locator: qso.locator,
       station: settings.station_name || qso.station || '',
       operator,
-      notes: qso.notes
+      notes: qso.notes,
+      time_off: new Date().toISOString().slice(11, 19)
     })
-    insertContactWithUploadQueue(enriched)
+    const result = insertContactWithUploadQueue(enriched)
+    if (result?.id) {
+      maybeSendContactUdp(operator, { ...enriched, id: result.id })
+    }
     notifyContactsChanged()
   } finally {
     externalInFlight.delete(flightKey)
@@ -233,13 +244,74 @@ async function handleN1mmMessage(msg) {
       locator: msg.locator,
       station: getAllSettings(operator).station_name || msg.station || '',
       operator,
-      notes: msg.notes
+      notes: msg.notes,
+      time_off: new Date().toISOString().slice(11, 19)
     })
     const result = insertContactWithUploadQueue(fields)
     if (msg.id) setContactUploadState(result.id, operator, 'n1mm', { id: msg.id })
     notifyContactsChanged()
   } finally {
     externalInFlight.delete(flightKey)
+  }
+}
+
+// Sends a contactinfo/contactdelete datagram to the UDP listeners
+// configured in Conexiones (Log4OM / N1MM / DXLog). The GUID we send
+// is stored in ext_state.udpout.sent_id so deletes can echo back the
+// same ID. Contacts received FROM n1mm are never echoed (loop guard
+// is at the call sites).
+async function maybeSendContactUdp(operator, contact, { remove = false } = {}) {
+  const s = getAllSettings(operator)
+  if (s.conn_udp_enabled !== '1') return
+  const host = s.conn_host || '127.0.0.1'
+  const port = parseInt(s.conn_port, 10) || 12060
+  const format = s.conn_udp_format === 'adif' ? 'adif' : 'n1mm'
+
+  // ADIF has no delete concept — only contactinfo is sent in that mode.
+  if (remove && format === 'adif') return
+
+  let ext = {}
+  try {
+    ext = JSON.parse(contact.ext_state || '{}')
+  } catch {
+    // corrupted state
+  }
+  const sentId = ext.udpout?.sent_id || ext.n1mm?.id || ''
+  const guid = remove ? sentId : randomUUID()
+  if (!guid) return
+
+  let xml
+  if (format === 'adif') {
+    try {
+      xml = contactToAdif(
+        { ...contact, station: contact.station || s.station_name || operator },
+        operator
+      )
+    } catch (err) {
+      console.error('[udp-out] ADIF build failed:', err.message)
+      return
+    }
+  } else {
+    const qso = {
+      myCall: operator,
+      station: contact.station || s.station_name || '',
+      callsign: contact.callsign,
+      datetime: contact.datetime,
+      frequency_khz: contact.frequency_khz,
+      mode: contact.mode,
+      name: contact.name,
+      rst_sent: contact.rst_sent,
+      rst_rcvd: contact.rst_rcvd,
+      locator: contact.locator,
+      notes: contact.notes,
+      id: guid
+    }
+    xml = remove ? buildN1mmContactdelete(qso) : buildN1mmContactinfo(qso)
+  }
+  const ok = await sendN1mmPacket(xml, { host, port })
+  console.log(`[udp-out] ${format} → ${host}:${port} ${ok ? 'OK' : 'FAIL'}:`, xml.slice(0, 300))
+  if (ok && !remove && contact.id) {
+    setContactUploadState(contact.id, operator, 'udpout', { sent_id: guid })
   }
 }
 
@@ -351,12 +423,18 @@ app.whenReady().then(() => {
 
   // Contacts (QSO logbook)
   ipcMain.handle('contacts:list', (_event, operator) => listContacts(operator))
-  ipcMain.handle('contacts:add', (_event, contact) => {
+  ipcMain.handle('contacts:add', async (_event, contact) => {
     // The QSO is only queued for upload — processPendingUploads sends it
     // after UPLOAD_DELAY_MS so the contact can still be deleted/edited.
-    return insertContactWithUploadQueue(contact)
+    const result = insertContactWithUploadQueue(contact)
+    await maybeSendContactUdp(contact.operator, { ...contact, id: result.id })
+    return result
   })
-  ipcMain.handle('contacts:delete', (_event, id, operator) => deleteContact(id, operator))
+  ipcMain.handle('contacts:delete', async (_event, id, operator) => {
+    const contact = getContact(id, operator)
+    if (contact) await maybeSendContactUdp(operator, contact, { remove: true })
+    deleteContact(id, operator)
+  })
 
   // External logbook uploads
   ipcMain.handle('upload:qrzOne', async (_event, id, operator) => {
