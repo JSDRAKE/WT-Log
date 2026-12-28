@@ -99,6 +99,28 @@ button.delete:hover {
   filter: none;
 }
 
+button.edit {
+  background: transparent;
+  color: #7ec98f;
+  border: 1px solid rgba(126, 201, 143, 0.4);
+  padding: 4px 10px;
+  font-size: 0.72rem;
+  letter-spacing: 0.5px;
+}
+
+button.edit:hover {
+  background: rgba(126, 201, 143, 0.12);
+  filter: none;
+}
+
+.row-actions {
+  white-space: nowrap;
+}
+
+.row-actions button + button {
+  margin-left: 6px;
+}
+
 .form-actions {
   display: flex;
   gap: 10px;
