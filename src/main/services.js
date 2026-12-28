@@ -342,3 +342,131 @@ export function contactsToAdif(contacts, stationCallsign, version = '1.0.0') {
   }
   return { adif: [header, ...records].join('\n'), skipped }
 }
+
+// Representative kHz per ADIF band name, used when a record has BAND
+// but no FREQ field.
+const ADIF_BAND_FREQ = {
+  '160m': 1830,
+  '80m': 3600,
+  '60m': 5300,
+  '40m': 7100,
+  '30m': 10100,
+  '20m': 14100,
+  '17m': 18100,
+  '15m': 21100,
+  '12m': 24100,
+  '10m': 28100,
+  '6m': 50300,
+  '2m': 145000,
+  '70cm': 435000,
+  '33cm': 915000,
+  '23cm': 1296000,
+  '13cm': 2400000
+}
+
+function adifUnescape(value) {
+  return String(value).replace(/\{([<>:;'()])\}/g, '$1')
+}
+
+// Parses the `<TAG:LEN>value` fields of one ADIF chunk. Length-aware so
+// values containing '<' don't break parsing.
+function parseAdifFields(chunk) {
+  const fields = {}
+  const re = /<([A-Za-z0-9_]+)(?::(\d+))?>/g
+  let m
+  while ((m = re.exec(chunk))) {
+    const name = m[1].toUpperCase()
+    const start = re.lastIndex
+    let value
+    if (m[2] !== undefined) {
+      const len = parseInt(m[2], 10)
+      value = chunk.substr(start, len)
+      re.lastIndex = start + len
+    } else {
+      const next = chunk.indexOf('<', start)
+      value = chunk.slice(start, next === -1 ? undefined : next)
+      re.lastIndex = next === -1 ? chunk.length : next
+    }
+    fields[name] = adifUnescape(value)
+  }
+  return fields
+}
+
+// HHMM or HHMMSS -> 'HH:MM:SS' (empty string when missing/invalid)
+function adifTimeToHms(t) {
+  const s = String(t || '').replace(/\D/g, '')
+  if (s.length < 4) return ''
+  const hh = s.slice(0, 2)
+  const mm = s.slice(2, 4)
+  const ss = s.slice(4, 6) || '00'
+  return `${hh}:${mm}:${ss}`
+}
+
+// ADIF FREQ is ambiguous in the wild: Log4OM writes MHz (14.074300),
+// some programs write kHz, others Hz. When BAND is present we pick the
+// interpretation that lands inside the band's kHz range; otherwise we
+// fall back to magnitude (<3000 => MHz, <3 MHz-range kHz, else Hz).
+function freqKhzFromAdif(freqStr, bandName) {
+  const v = parseFloat(String(freqStr || '').replace(',', '.'))
+  if (!Number.isFinite(v) || v <= 0) return ''
+  const band = BANDS_KHZ.find(([, , name]) => name === String(bandName).toLowerCase())
+  const candidates = [v * 1000, v, v / 1000] // MHz, kHz, Hz -> kHz
+  if (band) {
+    const hit = candidates.find((c) => c >= band[0] && c <= band[1])
+    if (hit) return Math.round(hit * 1000) / 1000
+  }
+  const khz = v < 3000 ? v * 1000 : v < 3000000 ? v : v / 1000
+  return Math.round(khz * 1000) / 1000
+}
+
+// Parses an ADIF file body into WT Log contact objects. Returns
+// { contacts, skipped } where skipped lists { callsign, reason }.
+export function adifToContacts(text) {
+  // Header ends with <eoh>; each QSO record ends with <eor>.
+  const chunks = String(text).split(/<eo[hr]>/i)
+  const contacts = []
+  const skipped = []
+  for (const chunk of chunks) {
+    const f = parseAdifFields(chunk)
+    const callsign = (f.CALL || '').trim().toUpperCase()
+    if (!callsign) continue
+
+    const date = (f.QSO_DATE || '').replace(/\D/g, '')
+    const timeOn = (f.TIME_ON || '').replace(/\D/g, '')
+    let datetime = ''
+    if (date.length === 8 && timeOn.length >= 4) {
+      const iso =
+        `${date.slice(0, 4)}-${date.slice(4, 6)}-${date.slice(6, 8)}T` +
+        `${timeOn.slice(0, 2)}:${timeOn.slice(2, 4)}:${timeOn.slice(4, 6) || '00'}.000Z`
+      if (!Number.isNaN(new Date(iso).getTime())) datetime = iso
+    }
+    if (!datetime) {
+      skipped.push({ callsign, reason: 'fecha/hora inválida o ausente' })
+      continue
+    }
+
+    const bandName = (f.BAND || '').trim()
+    const frequency_khz = freqKhzFromAdif(f.FREQ, bandName) ||
+      ADIF_BAND_FREQ[bandName.toLowerCase()] ||
+      ''
+    if (!frequency_khz) {
+      skipped.push({ callsign, reason: 'frecuencia/banda desconocida' })
+      continue
+    }
+
+    contacts.push({
+      callsign,
+      datetime,
+      time_off: adifTimeToHms(f.TIME_OFF),
+      frequency_khz,
+      mode: (f.MODE || '').trim().toUpperCase(),
+      rst_sent: (f.RST_SENT || '').trim(),
+      rst_rcvd: (f.RST_RCVD || '').trim(),
+      name: (f.NAME || '').trim(),
+      locator: (f.GRIDSQUARE || '').trim().toUpperCase(),
+      station: (f.STATION_CALLSIGN || f.OPERATOR || '').trim().toUpperCase(),
+      notes: (f.COMMENT || '').trim()
+    })
+  }
+  return { contacts, skipped }
+}
