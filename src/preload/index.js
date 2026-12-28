@@ -39,6 +39,13 @@ const api = {
     const listener = () => callback()
     ipcRenderer.on('contacts:changed', listener)
     return () => ipcRenderer.removeListener('contacts:changed', listener)
+  },
+  checkForUpdates: () => ipcRenderer.invoke('update:check'),
+  installUpdate: () => ipcRenderer.invoke('update:install'),
+  onUpdateReady: (callback) => {
+    const listener = (_event, info) => callback(info)
+    ipcRenderer.on('update:ready', listener)
+    return () => ipcRenderer.removeListener('update:ready', listener)
   }
 }
 
