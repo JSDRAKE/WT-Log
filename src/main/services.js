@@ -76,6 +76,7 @@ export async function checkService(service, owner) {
   try {
     if (service === 'qrz') return await checkQrz(owner)
     if (service === 'hamqth') return await checkHamqth(owner)
+    if (service === 'qrzlog') return await checkQrzLogbook(owner)
     return { ok: false, message: 'Servicio desconocido', ms: 0 }
   } catch (err) {
     return { ok: false, message: err.name === 'TimeoutError' ? 'Timeout' : err.message, ms: 0 }
@@ -128,6 +129,130 @@ async function lookupHamqth(callsign, owner) {
   const locator = (data.location?.grid || '').trim()
   if (!name && !locator) return { ok: false, message: 'HAMQTH sin datos del indicativo' }
   return { ok: true, name, locator }
+}
+
+// ---------------------------------------------------------------------------
+// QRZ Logbook API — automatic QSO upload
+// https://docs.qrz.com/development/logbook-api/
+// ---------------------------------------------------------------------------
+
+const QRZ_LOGBOOK_API = 'https://logbook.qrz.com/api'
+
+const BANDS_KHZ = [
+  [1800, 2000, '160m'],
+  [3500, 4000, '80m'],
+  [5250, 5450, '60m'],
+  [7000, 7200, '40m'],
+  [10100, 10150, '30m'],
+  [14000, 14350, '20m'],
+  [18068, 18168, '17m'],
+  [21000, 21450, '15m'],
+  [24890, 24990, '12m'],
+  [28000, 29700, '10m'],
+  [50000, 54000, '6m'],
+  [144000, 148000, '2m'],
+  [222000, 225000, '1.25m'],
+  [420000, 450000, '70cm'],
+  [902000, 928000, '33cm'],
+  [1240000, 1300000, '23cm']
+]
+
+function bandForFreq(khz) {
+  const freq = parseFloat(khz)
+  if (!Number.isFinite(freq)) return ''
+  return BANDS_KHZ.find(([min, max]) => freq >= min && freq <= max)?.[2] || ''
+}
+
+function adifField(name, value) {
+  const v = String(value ?? '')
+    .replace(/[<>]/g, '')
+    .trim()
+  if (!v) return ''
+  return `<${name.toUpperCase()}:${v.length}>${v}`
+}
+
+function contactToAdif(contact, stationCallsign) {
+  const d = new Date(contact.datetime)
+  if (Number.isNaN(d.getTime())) throw new Error('Fecha/hora del QSO inválida')
+  const band = bandForFreq(contact.frequency_khz)
+  if (!band)
+    throw new Error(`Frecuencia ${contact.frequency_khz} kHz fuera de las bandas conocidas`)
+  return [
+    adifField('station_callsign', stationCallsign),
+    adifField('call', contact.callsign),
+    adifField('qso_date', d.toISOString().slice(0, 10).replace(/-/g, '')),
+    adifField('time_on', d.toISOString().slice(11, 16).replace(':', '')),
+    adifField('band', band),
+    adifField('mode', contact.mode),
+    adifField('freq', Math.round(parseFloat(contact.frequency_khz) * 1000)),
+    adifField('rst_sent', contact.rst_sent),
+    adifField('rst_rcvd', contact.rst_rcvd),
+    adifField('name', contact.name),
+    adifField('gridsquare', contact.locator),
+    adifField('comment', contact.notes),
+    '<eor>'
+  ].join('')
+}
+
+async function qrzLogbookPost(params, callsign) {
+  const res = await fetch(QRZ_LOGBOOK_API, {
+    method: 'POST',
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+    headers: {
+      'Content-Type': 'application/x-www-form-urlencoded',
+      'User-Agent': `WTLog/1.0 (${callsign || 'UNKNOWN'})`
+    },
+    body: new URLSearchParams(params).toString()
+  })
+  return res.text()
+}
+
+function parseLogbookResponse(text) {
+  const result = text.match(/RESULT=([A-Z]+)/)?.[1] || ''
+  const logid = text.match(/LOGID(?:S)?=(\d+)/)?.[1] || ''
+  const reason = text.match(/REASON=([^&\s]+)/)?.[1] || ''
+  return { result, logid, reason: decodeURIComponent(reason.replace(/\+/g, ' ')) }
+}
+
+async function checkQrzLogbook(owner) {
+  const settings = getAllSettings(owner)
+  const key = settings.ext_qrz_key
+  if (!key) return { ok: false, message: 'Completá la API Key del Logbook QRZ', ms: 0 }
+  const start = Date.now()
+  try {
+    const text = await qrzLogbookPost({ KEY: key, ACTION: 'STATUS' }, owner)
+    const { result, reason } = parseLogbookResponse(text)
+    const ms = Date.now() - start
+    if (result === 'OK') return { ok: true, message: 'API Key válida', ms }
+    return {
+      ok: false,
+      message:
+        result === 'AUTH'
+          ? 'API Key inválida o sin suscripción'
+          : reason || `RESULT=${result || 'sin respuesta'}`,
+      ms
+    }
+  } catch (err) {
+    return {
+      ok: false,
+      message: err.name === 'TimeoutError' ? 'Timeout' : err.message,
+      ms: Date.now() - start
+    }
+  }
+}
+
+// Uploads one QSO to the QRZ logbook. Returns { ok, logid?, message? }.
+export async function uploadQrz(contact, owner) {
+  const settings = getAllSettings(owner)
+  const key = settings.ext_qrz_key
+  if (!key) return { ok: false, message: 'QRZ Logbook sin API Key' }
+  const adif = contactToAdif(contact, owner)
+  const text = await qrzLogbookPost({ KEY: key, ACTION: 'INSERT', ADIF: adif }, owner)
+  const { result, logid, reason } = parseLogbookResponse(text)
+  if (result === 'OK' || result === 'REPLACE') {
+    return { ok: true, logid, message: result === 'REPLACE' ? 'Reemplazó duplicado' : undefined }
+  }
+  return { ok: false, message: reason || `RESULT=${result || 'sin respuesta'}` }
 }
 
 const LOOKUP_FUNCS = { qrz: lookupQrz, hamqth: lookupHamqth }
