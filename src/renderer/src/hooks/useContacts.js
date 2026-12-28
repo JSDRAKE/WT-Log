@@ -12,9 +12,13 @@ export function useContacts(operator) {
   }, [refresh])
 
   useEffect(() => {
-    const off = () => refresh()
-    window.addEventListener('wtlog:contacts-refresh', off)
-    return () => window.removeEventListener('wtlog:contacts-refresh', off)
+    const offIpc = window.api.onContactsChanged(refresh)
+    const offDom = () => refresh()
+    window.addEventListener('wtlog:contacts-refresh', offDom)
+    return () => {
+      offIpc()
+      window.removeEventListener('wtlog:contacts-refresh', offDom)
+    }
   }, [refresh])
 
   const add = async (contact) => {
