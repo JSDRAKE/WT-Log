@@ -6,8 +6,8 @@
   "license": "MIT",
   "main": "./out/main/index.js",
   "author": "JSDRAKE - LU9WT",
-  "homepage": "https://jsdrake.com.ar",
-  "email": "jsdrake@jsdrake.com.ar",
+  "homepage": "https://lu9wt.jsdrake.com.ar",
+  "email": "lu9wt@jsdrake.com.ar",
   "scripts": {
     "format": "prettier --write .",
     "lint": "eslint --cache .",
