@@ -11,9 +11,16 @@ export function useContacts(operator) {
     refresh()
   }, [refresh])
 
+  useEffect(() => {
+    const off = () => refresh()
+    window.addEventListener('wtlog:contacts-refresh', off)
+    return () => window.removeEventListener('wtlog:contacts-refresh', off)
+  }, [refresh])
+
   const add = async (contact) => {
-    await window.api.contacts.add({ ...contact, operator })
+    const result = await window.api.contacts.add({ ...contact, operator })
     refresh()
+    return result
   }
 
   const remove = async (id) => {
@@ -21,5 +28,5 @@ export function useContacts(operator) {
     refresh()
   }
 
-  return { contacts, add, remove }
+  return { contacts, add, remove, refresh }
 }
