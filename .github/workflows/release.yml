@@ -49,9 +49,41 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Generate release notes
+        shell: bash
+        run: |
+          TAG="${{ github.ref_name }}"
+          VER="$(node -p "require('./package.json').version")"
+          BASE="${{ github.server_url }}/${{ github.repository }}/releases/download/${TAG}"
+          cat > RELEASE_NOTES.md <<EOF
+          ## WT Log ${VER}
+
+          Logger de QSOs para radioaficionados — Electron + React.
+          Registra contactos manualmente o por integración UDP con
+          WSJT-X/JTDX y N1MM/DXLog, enriquece con QRZ/HAMQTH, exporta
+          ADIF y sube a QRZ Logbook.
+
+          ### Windows
+          - [Instalador (.exe)](${BASE}/WT-Log-${VER}-setup.exe)
+
+          ### macOS
+          - [DMG — Apple Silicon (arm64)](${BASE}/WT-Log-${VER}-arm64.dmg)
+          - [DMG — Intel (x64)](${BASE}/WT-Log-${VER}-x64.dmg)
+
+          ### Linux
+          - [AppImage](${BASE}/WT-Log-${VER}.AppImage)
+          - [DEB — Debian/Ubuntu](${BASE}/WT-Log-${VER}.deb)
+          - [RPM — Fedora/RHEL](${BASE}/WT-Log-${VER}.rpm)
+
+          > **macOS**: la app no está firmada; si Gatekeeper la bloquea,
+          clic derecho → Abrir, o \`xattr -cr /Applications/WT\\ Log.app\`.
+          > **Linux AppImage**: \`chmod +x WT-Log-${VER}.AppImage\` antes de ejecutar.
+          EOF
+
       - name: Upload artifacts to release
         uses: softprops/action-gh-release@v2
         with:
+          body_path: RELEASE_NOTES.md
           files: |
             dist/*.exe
             dist/*.dmg
