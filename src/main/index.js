@@ -1,6 +1,6 @@
 import { app, shell, BrowserWindow, ipcMain, dialog } from 'electron'
 import { join } from 'path'
-import { writeFileSync } from 'fs'
+import { writeFileSync, readFileSync } from 'fs'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 import {
@@ -18,11 +18,19 @@ import {
   getContact,
   setContactUploadState,
   updateContact,
-  findContactByExternalId
+  findContactByExternalId,
+  stationDbExists
 } from './db'
 import { createAppMenu } from './menu'
 import { getSpaceWeather } from './spacewx'
-import { checkService, lookupCallsign, uploadQrz, contactsToAdif, contactToAdif } from './services'
+import {
+  checkService,
+  lookupCallsign,
+  uploadQrz,
+  contactsToAdif,
+  contactToAdif,
+  adifToContacts
+} from './services'
 import { autoUpdater } from 'electron-updater'
 import { startWsJtx, stopWsJtx } from './wsjtx'
 import {
@@ -553,6 +561,58 @@ app.whenReady().then(() => {
     if (result.canceled || !result.filePath) return { ok: false, canceled: true }
     writeFileSync(result.filePath, adif, 'utf8')
     return { ok: true, path: result.filePath, count: contacts.length - skipped.length, skipped }
+  })
+
+  ipcMain.handle('adif:import', async (_event, options = {}) => {
+    const { operator } = options
+    const result = await dialog.showOpenDialog(mainWindow, {
+      title: 'Importar contactos desde ADIF',
+      properties: ['openFile'],
+      filters: [
+        { name: 'ADIF', extensions: ['adi', 'adif'] },
+        { name: 'Todos los archivos', extensions: ['*'] }
+      ]
+    })
+    if (result.canceled || result.filePaths.length === 0)
+      return { ok: false, canceled: true }
+    const filePath = result.filePaths[0]
+    let parsed
+    try {
+      parsed = adifToContacts(readFileSync(filePath, 'utf8'))
+    } catch (err) {
+      return { ok: false, message: `No se pudo leer el archivo: ${err.message}` }
+    }
+    if (parsed.contacts.length === 0)
+      return { ok: false, message: 'El archivo no contiene registros ADIF válidos', path: filePath }
+    if (operator && !stationDbExists(operator))
+      return {
+        ok: false,
+        message: 'Este perfil no tiene base de datos. Creala desde Configuración → Base de datos.'
+      }
+
+    // Dedup against existing contacts and within the file itself
+    // (same callsign + datetime = same QSO).
+    const seen = new Set(
+      listContacts(operator).map((c) => `${c.callsign}|${c.datetime}`)
+    )
+    let imported = 0
+    const skipped = [...parsed.skipped]
+    for (const c of parsed.contacts) {
+      const key = `${c.callsign}|${c.datetime}`
+      if (seen.has(key)) {
+        skipped.push({ callsign: c.callsign, reason: 'duplicado' })
+        continue
+      }
+      seen.add(key)
+      try {
+        addContact({ ...c, operator, station: c.station || operator || '' })
+        imported++
+      } catch (err) {
+        skipped.push({ callsign: c.callsign, reason: err.message })
+      }
+    }
+    if (imported > 0) notifyContactsChanged()
+    return { ok: true, path: filePath, imported, skipped }
   })
 
   // Delayed external uploads: scans every 15 s and sends QSOs whose
