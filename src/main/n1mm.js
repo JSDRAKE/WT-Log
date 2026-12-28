@@ -109,3 +109,95 @@ export function stopN1mm() {
   }
   onMessage = null
 }
+
+// ---------------------------------------------------------------------------
+// Outbound: WT Log sends QSO packets to Log4OM / N1MM / DXLog listeners.
+// ---------------------------------------------------------------------------
+
+function xmlEscape(s) {
+  return String(s ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;')
+}
+
+const pad2 = (n) => String(n).padStart(2, '0')
+
+// N1MM timestamps are local PC time: "YYYY-MM-DD HH:MM:SS".
+function localTimestamp(iso) {
+  const d = iso ? new Date(iso) : new Date()
+  if (Number.isNaN(d.getTime())) return ''
+  return (
+    `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ` +
+    `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`
+  )
+}
+
+function field(name, value) {
+  const v = String(value ?? '').trim()
+  return v ? `<${name}>${xmlEscape(v)}</${name}>` : ''
+}
+
+// Builds a <contactinfo> XML datagram in N1MM format.
+export function buildN1mmContactinfo(qso) {
+  const freqKhz = parseFloat(qso.frequency_khz) || 0
+  const freq10hz = Math.round(freqKhz * 100)
+  const bandMhz = freqKhz > 0 ? parseFloat((freqKhz / 1000).toFixed(4)) : 0
+  return (
+    `<?xml version="1.0" encoding="utf-8"?>` +
+    `<contactinfo>` +
+    field('app', 'WTLog') +
+    field('mycall', qso.myCall) +
+    field('stationprefix', qso.station) +
+    field('timestamp', localTimestamp(qso.datetime)) +
+    field('band', bandMhz) +
+    field('rxfreq', freq10hz) +
+    field('txfreq', freq10hz) +
+    field('mode', qso.mode) +
+    field('call', (qso.callsign || '').toUpperCase()) +
+    field('snt', qso.rst_sent) +
+    field('rcv', qso.rst_rcvd) +
+    field('gridsquare', (qso.locator || '').toUpperCase()) +
+    field('name', qso.name) +
+    field('comment', qso.notes) +
+    field('ID', qso.id) +
+    `</contactinfo>`
+  )
+}
+
+// Builds a <contactdelete> XML datagram in N1MM format.
+export function buildN1mmContactdelete(qso) {
+  return (
+    `<?xml version="1.0" encoding="utf-8"?>` +
+    `<contactdelete>` +
+    field('app', 'WTLog') +
+    field('mycall', qso.myCall) +
+    field('timestamp', localTimestamp(qso.datetime)) +
+    field('call', (qso.callsign || '').toUpperCase()) +
+    field('ID', qso.id) +
+    `</contactdelete>`
+  )
+}
+
+// Sends one XML datagram. Resolves true on success, false on error.
+export function sendN1mmPacket(xml, { host = '127.0.0.1', port = 12060 } = {}) {
+  return new Promise((resolve) => {
+    const s = dgram.createSocket('udp4')
+    s.once('error', (err) => {
+      console.error('[n1mm-out] send failed:', err.message)
+      s.close()
+      resolve(false)
+    })
+    s.send(Buffer.from(xml, 'utf8'), port, host, (err) => {
+      s.close()
+      if (err) {
+        console.error('[n1mm-out] send failed:', err.message)
+        resolve(false)
+      } else {
+        resolve(true)
+      }
+    })
+  })
+}
