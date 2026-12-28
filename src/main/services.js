@@ -172,7 +172,7 @@ function adifField(name, value) {
   return `<${name.toUpperCase()}:${v.length}>${v}`
 }
 
-function contactToAdif(contact, stationCallsign) {
+export function contactToAdif(contact, stationCallsign) {
   const d = new Date(contact.datetime)
   if (Number.isNaN(d.getTime())) throw new Error('Fecha/hora del QSO inválida')
   const band = bandForFreq(contact.frequency_khz)
@@ -182,7 +182,8 @@ function contactToAdif(contact, stationCallsign) {
     adifField('station_callsign', stationCallsign),
     adifField('call', contact.callsign),
     adifField('qso_date', d.toISOString().slice(0, 10).replace(/-/g, '')),
-    adifField('time_on', d.toISOString().slice(11, 16).replace(':', '')),
+    adifField('time_on', d.toISOString().slice(11, 19).replace(/:/g, '')),
+    adifField('time_off', String(contact.time_off || '').replace(/:/g, '')),
     adifField('band', band),
     adifField('mode', contact.mode),
     adifField('freq', Math.round(parseFloat(contact.frequency_khz) * 1000)),
