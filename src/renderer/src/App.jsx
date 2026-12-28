@@ -9,6 +9,7 @@ import { SpaceWeatherPanel } from './components/SpaceWeatherPanel'
 import { PropagationMapModal } from './components/PropagationMapModal'
 import { ProfileSetupModal } from './components/ProfileSetupModal'
 import { ExportModal } from './components/ExportModal'
+import { ManualModal } from './components/ManualModal'
 import './styles/index.css'
 
 function App() {
@@ -21,6 +22,7 @@ function App() {
   const [needsProfile, setNeedsProfile] = useState(false)
   const [operators, setOperators] = useState([])
   const [showExport, setShowExport] = useState(false)
+  const [showManual, setShowManual] = useState(false)
 
   const refreshOperators = () =>
     window.api.operators.list().then((ops) => {
@@ -51,12 +53,14 @@ function App() {
     const offPropagation = window.api.onMenu('menu:propagacion', () => setShowPropagation(true))
     const offMap = window.api.onMenu('menu:mapa-propagacion', () => setShowMap(true))
     const offExport = window.api.onMenu('menu:exportar-adif', () => setShowExport(true))
+    const offManual = window.api.onMenu('menu:manual', () => setShowManual(true))
     return () => {
       offSettings()
       offAbout()
       offPropagation()
       offMap()
       offExport()
+      offManual()
     }
   }, [])
 
@@ -121,6 +125,7 @@ function App() {
           onClose={() => setShowExport(false)}
         />
       )}
+      {showManual && <ManualModal onClose={() => setShowManual(false)} />}
       {needsProfile && (
         <ProfileSetupModal
           onClose={() => setNeedsProfile(false)}
