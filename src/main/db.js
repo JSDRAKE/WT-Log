@@ -212,6 +212,49 @@ export function deleteContact(id, operator) {
     .run(id)
 }
 
+export function updateContact(id, operator, fields) {
+  if (!operator || !stationDbExists(operator)) return false
+  const allowed = [
+    'datetime',
+    'frequency_khz',
+    'mode',
+    'callsign',
+    'name',
+    'rst_sent',
+    'rst_rcvd',
+    'locator',
+    'station',
+    'notes'
+  ]
+  const sets = []
+  const values = []
+  for (const key of allowed) {
+    if (fields[key] !== undefined) {
+      sets.push(`${key} = ?`)
+      values.push(key === 'callsign' ? String(fields[key]).toUpperCase() : fields[key])
+    }
+  }
+  if (sets.length === 0) return false
+  values.push(id)
+  getDb(operator)
+    .prepare(`UPDATE contacts SET ${sets.join(', ')} WHERE id = ?`)
+    .run(...values)
+  return true
+}
+
+// Finds a contact by an external system's record id stored in ext_state.
+export function findContactByExternalId(operator, service, extId) {
+  if (!extId) return null
+  for (const c of listContacts(operator)) {
+    try {
+      if (JSON.parse(c.ext_state || '{}')?.[service]?.id === extId) return c
+    } catch {
+      // corrupted state
+    }
+  }
+  return null
+}
+
 export function getContact(id, operator) {
   if (!operator || !stationDbExists(operator)) return null
   return getDb(operator).prepare('SELECT * FROM contacts WHERE id = ?').get(id) || null
