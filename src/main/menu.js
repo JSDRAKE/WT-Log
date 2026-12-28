@@ -30,6 +30,10 @@ export function createAppMenu(getWindow) {
       ]
     },
     {
+      label: 'Log',
+      submenu: [menuItem('Ver Log', 'menu:ver-log')]
+    },
+    {
       label: 'Editar',
       submenu: [
         menuItem('Editar QSO', 'menu:editar-qso', 'F2'),
