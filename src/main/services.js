@@ -166,6 +166,7 @@ function bandForFreq(khz) {
 function adifField(name, value) {
   const v = String(value ?? '')
     .replace(/[<>]/g, '')
+    .replace(/[:;'()]/g, (ch) => `{${ch}}`)
     .trim()
   if (!v) return ''
   return `<${name.toUpperCase()}:${v.length}>${v}`
@@ -296,4 +297,47 @@ export async function lookupCallsign(callsign, owner) {
   }
   if (merged && (merged.name || merged.locator)) return { ok: true, ...merged, service }
   return { ok: false, message: lastError || 'Consulta fallida' }
+}
+
+// Builds a complete ADIF file (comment header + ADIF header + one
+// <eor> record per contact) for export. Contacts that can't be
+// converted (bad date/frequency) are skipped and reported in `skipped`.
+export function contactsToAdif(contacts, stationCallsign, version = '1.0.0') {
+  const call = (stationCallsign || 'WTLog').toUpperCase()
+  const site = 'https://lu9wt.jsdrake.com.ar'
+  const now = new Date()
+  const created =
+    now.toLocaleDateString('es-AR', {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric'
+    }) +
+    ' ' +
+    now.toLocaleTimeString('es-AR', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false
+    }) +
+    'Hs'
+  const progVer = `<PROGRAMVERSION:${version.length}>${version}`
+  const header = [
+    '#++++++++++++++++++++++++++++++++++++',
+    `#   WT Log by ${call} version ${version}`,
+    `#   ${site}`,
+    `#   created: ${created}`,
+    '#++++++++++++++++++++++++++++++++++++',
+    '',
+    `<ADIF_VERS:5>3.1.4<PROGRAMID:6>WTLog${progVer}<eoh>`
+  ].join('\n')
+  const records = []
+  const skipped = []
+  for (const c of contacts) {
+    try {
+      records.push(contactToAdif(c, c.station || stationCallsign))
+    } catch {
+      skipped.push(c.callsign)
+    }
+  }
+  return { adif: [header, ...records].join('\n'), skipped }
 }
