@@ -27,6 +27,8 @@ const api = {
   },
   checkService: (service, owner) => ipcRenderer.invoke('services:check', service, owner),
   lookupCallsign: (callsign, owner) => ipcRenderer.invoke('services:lookup', callsign, owner),
+  uploadQrzOne: (id, operator) => ipcRenderer.invoke('upload:qrzOne', id, operator),
+  uploadQrzPending: (operator) => ipcRenderer.invoke('upload:qrzPending', operator),
   onMenu: (channel, callback) => {
     const listener = () => callback()
     ipcRenderer.on(channel, listener)
