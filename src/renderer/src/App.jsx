@@ -9,6 +9,7 @@ import { SpaceWeatherPanel } from './components/SpaceWeatherPanel'
 import { PropagationMapModal } from './components/PropagationMapModal'
 import { ProfileSetupModal } from './components/ProfileSetupModal'
 import { ExportModal } from './components/ExportModal'
+import { ImportModal } from './components/ImportModal'
 import { ManualModal } from './components/ManualModal'
 import { UpdateModal } from './components/UpdateModal'
 import './styles/index.css'
@@ -23,6 +24,7 @@ function App() {
   const [needsProfile, setNeedsProfile] = useState(false)
   const [operators, setOperators] = useState([])
   const [showExport, setShowExport] = useState(false)
+  const [showImport, setShowImport] = useState(false)
   const [showManual, setShowManual] = useState(false)
   const [updateInfo, setUpdateInfo] = useState(null)
 
@@ -55,6 +57,7 @@ function App() {
     const offPropagation = window.api.onMenu('menu:propagacion', () => setShowPropagation(true))
     const offMap = window.api.onMenu('menu:mapa-propagacion', () => setShowMap(true))
     const offExport = window.api.onMenu('menu:exportar-adif', () => setShowExport(true))
+    const offImport = window.api.onMenu('menu:importar-adif', () => setShowImport(true))
     const offManual = window.api.onMenu('menu:manual', () => setShowManual(true))
     const offCheckUpdate = window.api.onMenu('menu:check-update', async () => {
       const res = await window.api.checkForUpdates()
@@ -67,6 +70,7 @@ function App() {
       offPropagation()
       offMap()
       offExport()
+      offImport()
       offManual()
       offCheckUpdate()
       offUpdateReady()
@@ -134,6 +138,7 @@ function App() {
           onClose={() => setShowExport(false)}
         />
       )}
+      {showImport && <ImportModal operator={operator} onClose={() => setShowImport(false)} />}
       {showManual && <ManualModal onClose={() => setShowManual(false)} />}
       {updateInfo && (
         <UpdateModal version={updateInfo.version} onClose={() => setUpdateInfo(null)} />
