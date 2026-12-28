@@ -40,9 +40,9 @@ linux:
     - AppImage
     - deb
     - rpm
-    - snap
   maintainer: lu9wt@jsdrake.com.ar
   category: Utility
+  syncDesktopName: true
 appImage:
   artifactName: WT-Log-${version}.${ext}
 npmRebuild: false
