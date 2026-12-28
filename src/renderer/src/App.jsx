@@ -10,6 +10,7 @@ import { PropagationMapModal } from './components/PropagationMapModal'
 import { ProfileSetupModal } from './components/ProfileSetupModal'
 import { ExportModal } from './components/ExportModal'
 import { ManualModal } from './components/ManualModal'
+import { UpdateModal } from './components/UpdateModal'
 import './styles/index.css'
 
 function App() {
@@ -23,6 +24,7 @@ function App() {
   const [operators, setOperators] = useState([])
   const [showExport, setShowExport] = useState(false)
   const [showManual, setShowManual] = useState(false)
+  const [updateInfo, setUpdateInfo] = useState(null)
 
   const refreshOperators = () =>
     window.api.operators.list().then((ops) => {
@@ -54,6 +56,11 @@ function App() {
     const offMap = window.api.onMenu('menu:mapa-propagacion', () => setShowMap(true))
     const offExport = window.api.onMenu('menu:exportar-adif', () => setShowExport(true))
     const offManual = window.api.onMenu('menu:manual', () => setShowManual(true))
+    const offCheckUpdate = window.api.onMenu('menu:check-update', async () => {
+      const res = await window.api.checkForUpdates()
+      if (!res.ok) alert(res.message)
+    })
+    const offUpdateReady = window.api.onUpdateReady((info) => setUpdateInfo(info))
     return () => {
       offSettings()
       offAbout()
@@ -61,6 +68,8 @@ function App() {
       offMap()
       offExport()
       offManual()
+      offCheckUpdate()
+      offUpdateReady()
     }
   }, [])
 
@@ -126,6 +135,9 @@ function App() {
         />
       )}
       {showManual && <ManualModal onClose={() => setShowManual(false)} />}
+      {updateInfo && (
+        <UpdateModal version={updateInfo.version} onClose={() => setUpdateInfo(null)} />
+      )}
       {needsProfile && (
         <ProfileSetupModal
           onClose={() => setNeedsProfile(false)}
