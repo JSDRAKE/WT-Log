@@ -163,9 +163,39 @@ const SECTIONS = [
         id: 'wsjtx',
         label: 'WSJTX/JTDX',
         fields: [
-          { key: 'sw_wsjtx_path', label: 'Ruta de WSJT-X', type: 'text' },
-          { key: 'sw_jtalert', label: 'Habilitar integración JTAlert', type: 'checkbox' },
-          { key: 'sw_log4om', label: 'Habilitar integración Log4OM', type: 'checkbox' }
+          {
+            key: 'swjtx_udp_enabled',
+            label: 'Recibir contactos por UDP (WSJT-X/JTDX)',
+            type: 'checkbox'
+          },
+          {
+            key: 'swjtx_udp_port',
+            label: 'Puerto UDP',
+            type: 'text',
+            placeholder: '2237'
+          },
+          {
+            type: 'note',
+            label:
+              'En WSJT-X: File → Settings → Reporting → UDP Server (ej. 127.0.0.1:2237 o multicast 239.255.0.0:2237). Los QSOs registrados en WSJT-X se guardan automáticamente en el perfil activo.'
+          },
+          { type: 'title', label: 'N1MM/DXLog' },
+          {
+            key: 'n1mm_udp_enabled',
+            label: 'Recibir contactos por UDP (N1MM/DXLog)',
+            type: 'checkbox'
+          },
+          {
+            key: 'n1mm_udp_port',
+            label: 'Puerto UDP',
+            type: 'text',
+            placeholder: '12060'
+          },
+          {
+            type: 'note',
+            label:
+              'N1MM: Config → Config Ports → Broadcast Data → Contacts → 127.0.0.1:PUERTO. DXLog: Options → Broadcast → QSOs + "Use N1MM QSO Format" y configurar el puerto en Network configuration. Altas, ediciones y borrados se reflejan automáticamente.'
+          }
         ]
       },
       {
