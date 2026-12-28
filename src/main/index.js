@@ -23,6 +23,7 @@ import {
 import { createAppMenu } from './menu'
 import { getSpaceWeather } from './spacewx'
 import { checkService, lookupCallsign, uploadQrz, contactsToAdif } from './services'
+import { autoUpdater } from 'electron-updater'
 import { startWsJtx, stopWsJtx } from './wsjtx'
 import { startN1mm, stopN1mm } from './n1mm'
 
@@ -268,6 +269,24 @@ function refreshWsJtxListener() {
   }
 }
 
+// Checks GitHub Releases for a newer version (packaged builds only).
+// Downloads happen silently; when ready, the renderer is notified via
+// 'update:ready' and shows the update modal.
+function initAutoUpdater() {
+  if (!app.isPackaged) return
+  autoUpdater.autoDownload = true
+  autoUpdater.on('update-available', (info) =>
+    console.log('[updater] nueva versión disponible:', info.version)
+  )
+  autoUpdater.on('update-not-available', () => console.log('[updater] la app está actualizada'))
+  autoUpdater.on('update-downloaded', (info) => {
+    console.log('[updater] descarga completa:', info.version)
+    mainWindow?.webContents.send('update:ready', { version: info.version })
+  })
+  autoUpdater.on('error', (err) => console.error('[updater] error:', err.message))
+  autoUpdater.checkForUpdates().catch((err) => console.error('[updater] check failed:', err))
+}
+
 const gotLock = app.requestSingleInstanceLock()
 
 if (!gotLock) {
@@ -415,6 +434,19 @@ app.whenReady().then(() => {
   ipcMain.handle('services:check', (_event, service, owner) => checkService(service, owner))
   ipcMain.handle('services:lookup', (_event, callsign, owner) => lookupCallsign(callsign, owner))
 
+  // Auto-update: checkForUpdates downloads silently; when finished the
+  // renderer shows the update modal. quitAndInstall restarts and applies.
+  ipcMain.handle('update:check', () => {
+    if (!app.isPackaged) return { ok: false, message: 'Solo disponible en la versión instalada' }
+    autoUpdater.checkForUpdates().catch((err) => {
+      console.error('[updater] check failed:', err.message)
+    })
+    return { ok: true }
+  })
+  ipcMain.handle('update:install', () => {
+    autoUpdater.quitAndInstall()
+  })
+
   ipcMain.handle('adif:export', async (_event, options = {}) => {
     const { operator, from, to } = options
     let contacts = listContacts(operator)
@@ -455,6 +487,7 @@ app.whenReady().then(() => {
 
   createWindow()
   createAppMenu(() => mainWindow)
+  initAutoUpdater()
 
   app.on('activate', function () {
     // On macOS it's common to re-create a window in the app when the
