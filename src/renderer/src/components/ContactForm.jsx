@@ -44,7 +44,7 @@ const emptyForm = {
 }
 
 function nowUtc() {
-  return new Date().toISOString().slice(0, 16)
+  return new Date().toISOString().slice(0, 19)
 }
 
 export function ContactForm({ onAdd, operator, hasDb }) {
@@ -152,7 +152,10 @@ export function ContactForm({ onAdd, operator, hasDb }) {
       await onAdd({
         ...form,
         station: settings.station_name || settings.user_callsign || '',
-        datetime: `${form.datetime}:00.000Z`,
+        datetime:
+          form.datetime.length === 16 ? `${form.datetime}:00.000Z` : `${form.datetime}.000Z`,
+        // QSO end time defaults to the moment the contact is logged.
+        time_off: new Date().toISOString().slice(11, 19),
         frequency_khz: parseFloat(form.frequency_khz)
       })
       setForm({ ...emptyForm, datetime: nowUtc(), frequency_khz: form.frequency_khz })
@@ -170,6 +173,7 @@ export function ContactForm({ onAdd, operator, hasDb }) {
           Fecha y hora (UTC)
           <input
             type="datetime-local"
+            step={1}
             value={form.datetime}
             onChange={handleDateTimeChange}
             required
