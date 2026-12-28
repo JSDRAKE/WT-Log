@@ -16,7 +16,7 @@ import './styles/index.css'
 
 function App() {
   const [operator, setOperator] = useState('')
-  const { contacts, add, remove } = useContacts(operator)
+  const { contacts, add } = useContacts(operator)
   const [showSettings, setShowSettings] = useState(false)
   const [showAbout, setShowAbout] = useState(false)
   const [showPropagation, setShowPropagation] = useState(false)
@@ -58,6 +58,7 @@ function App() {
     const offMap = window.api.onMenu('menu:mapa-propagacion', () => setShowMap(true))
     const offExport = window.api.onMenu('menu:exportar-adif', () => setShowExport(true))
     const offImport = window.api.onMenu('menu:importar-adif', () => setShowImport(true))
+    const offVerLog = window.api.onMenu('menu:ver-log', () => window.api.openLogWindow())
     const offManual = window.api.onMenu('menu:manual', () => setShowManual(true))
     const offCheckUpdate = window.api.onMenu('menu:check-update', async () => {
       const res = await window.api.checkForUpdates()
@@ -71,6 +72,7 @@ function App() {
       offMap()
       offExport()
       offImport()
+      offVerLog()
       offManual()
       offCheckUpdate()
       offUpdateReady()
@@ -103,7 +105,7 @@ function App() {
           <span className="settings-hint">Este perfil no tiene base de datos.</span>
         )}
       </div>
-      <ContactTable contacts={contacts} onDelete={remove} />
+      <ContactTable contacts={contacts.slice(0, 10)} />
 
       {showSettings && (
         <SettingsModal
