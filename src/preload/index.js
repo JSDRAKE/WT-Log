@@ -30,6 +30,7 @@ const api = {
   uploadQrzOne: (id, operator) => ipcRenderer.invoke('upload:qrzOne', id, operator),
   uploadQrzPending: (operator) => ipcRenderer.invoke('upload:qrzPending', operator),
   exportAdif: (options) => ipcRenderer.invoke('adif:export', options),
+  importAdif: (operator) => ipcRenderer.invoke('adif:import', { operator }),
   onMenu: (channel, callback) => {
     const listener = () => callback()
     ipcRenderer.on(channel, listener)
