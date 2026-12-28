@@ -43,6 +43,7 @@ import {
 import { randomUUID } from 'crypto'
 
 let mainWindow
+let logWindow = null
 
 // QSOs marked pending are uploaded to QRZ only after this delay, giving
 // the operator time to delete (or fix) a mistakenly logged contact.
@@ -106,7 +107,9 @@ function resolveExternalOperator(myCall) {
 }
 
 function notifyContactsChanged() {
-  mainWindow?.webContents.send('contacts:changed')
+  for (const win of BrowserWindow.getAllWindows()) {
+    if (!win.isDestroyed()) win.webContents.send('contacts:changed')
+  }
 }
 
 // Keys of externally received QSOs currently being processed (dedup
@@ -438,6 +441,11 @@ app.whenReady().then(() => {
     await maybeSendContactUdp(contact.operator, { ...contact, id: result.id })
     return result
   })
+  ipcMain.handle('contacts:update', async (_event, id, operator, fields) => {
+    const ok = updateContact(id, operator, fields)
+    if (ok) notifyContactsChanged()
+    return { ok }
+  })
   ipcMain.handle('contacts:delete', async (_event, id, operator) => {
     const contact = getContact(id, operator)
     if (contact) await maybeSendContactUdp(operator, contact, { remove: true })
@@ -531,6 +539,36 @@ app.whenReady().then(() => {
   })
   ipcMain.handle('update:install', () => {
     autoUpdater.quitAndInstall()
+  })
+
+  // Opens (or focuses) the standalone full-log window. It loads the
+  // same renderer with the #/log hash, which renders LogWindow instead
+  // of the main UI.
+  ipcMain.handle('window:openLog', () => {
+    if (logWindow && !logWindow.isDestroyed()) {
+      logWindow.focus()
+      return { ok: true }
+    }
+    logWindow = new BrowserWindow({
+      width: 1200,
+      height: 800,
+      autoHideMenuBar: true,
+      title: 'WT Log — Contactos',
+      ...(process.platform === 'linux' ? { icon } : {}),
+      webPreferences: {
+        preload: join(__dirname, '../preload/index.js'),
+        sandbox: false
+      }
+    })
+    logWindow.on('closed', () => {
+      logWindow = null
+    })
+    if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
+      logWindow.loadURL(`${process.env['ELECTRON_RENDERER_URL']}#/log`)
+    } else {
+      logWindow.loadFile(join(__dirname, '../renderer/index.html'), { hash: 'log' })
+    }
+    return { ok: true }
   })
 
   ipcMain.handle('adif:export', async (_event, options = {}) => {
