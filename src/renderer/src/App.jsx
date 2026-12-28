@@ -8,6 +8,7 @@ import { AboutModal } from './components/AboutModal'
 import { SpaceWeatherPanel } from './components/SpaceWeatherPanel'
 import { PropagationMapModal } from './components/PropagationMapModal'
 import { ProfileSetupModal } from './components/ProfileSetupModal'
+import { ExportModal } from './components/ExportModal'
 import './styles/index.css'
 
 function App() {
@@ -19,6 +20,7 @@ function App() {
   const [showMap, setShowMap] = useState(false)
   const [needsProfile, setNeedsProfile] = useState(false)
   const [operators, setOperators] = useState([])
+  const [showExport, setShowExport] = useState(false)
 
   const refreshOperators = () =>
     window.api.operators.list().then((ops) => {
@@ -48,11 +50,13 @@ function App() {
     const offAbout = window.api.onMenu('menu:acerca-de', () => setShowAbout(true))
     const offPropagation = window.api.onMenu('menu:propagacion', () => setShowPropagation(true))
     const offMap = window.api.onMenu('menu:mapa-propagacion', () => setShowMap(true))
+    const offExport = window.api.onMenu('menu:exportar-adif', () => setShowExport(true))
     return () => {
       offSettings()
       offAbout()
       offPropagation()
       offMap()
+      offExport()
     }
   }, [])
 
@@ -110,6 +114,13 @@ function App() {
         </div>
       )}
       {showMap && <PropagationMapModal onClose={() => setShowMap(false)} />}
+      {showExport && (
+        <ExportModal
+          operator={operator}
+          contactCount={contacts.length}
+          onClose={() => setShowExport(false)}
+        />
+      )}
       {needsProfile && (
         <ProfileSetupModal
           onClose={() => setNeedsProfile(false)}
