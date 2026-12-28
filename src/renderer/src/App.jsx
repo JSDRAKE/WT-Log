@@ -5,19 +5,71 @@ import { ContactTable } from './components/ContactTable'
 import { UtcClock } from './components/UtcClock'
 import { SettingsModal } from './components/SettingsModal'
 import { AboutModal } from './components/AboutModal'
+import { SpaceWeatherPanel } from './components/SpaceWeatherPanel'
+import { PropagationMapModal } from './components/PropagationMapModal'
+import { ProfileSetupModal } from './components/ProfileSetupModal'
+import { ExportModal } from './components/ExportModal'
+import { ManualModal } from './components/ManualModal'
+import { UpdateModal } from './components/UpdateModal'
 import './styles/index.css'
 
 function App() {
-  const { contacts, add, remove } = useContacts()
+  const [operator, setOperator] = useState('')
+  const { contacts, add, remove } = useContacts(operator)
   const [showSettings, setShowSettings] = useState(false)
   const [showAbout, setShowAbout] = useState(false)
+  const [showPropagation, setShowPropagation] = useState(false)
+  const [showMap, setShowMap] = useState(false)
+  const [needsProfile, setNeedsProfile] = useState(false)
+  const [operators, setOperators] = useState([])
+  const [showExport, setShowExport] = useState(false)
+  const [showManual, setShowManual] = useState(false)
+  const [updateInfo, setUpdateInfo] = useState(null)
+
+  const refreshOperators = () =>
+    window.api.operators.list().then((ops) => {
+      setOperators(ops)
+      return ops
+    })
+
+  useEffect(() => {
+    window.api.settings.getAll().then((s) => {
+      if (s.active_operator) setOperator(s.active_operator)
+    })
+    refreshOperators().then((ops) => {
+      if (ops.length === 0) setNeedsProfile(true)
+    })
+  }, [])
+
+  const activeProfile = operators.find((o) => o.callsign === operator)
+  const hasDb = !!activeProfile?.hasDb
+
+  const changeOperator = (callsign) => {
+    setOperator(callsign)
+    window.api.settings.set('active_operator', callsign)
+  }
 
   useEffect(() => {
     const offSettings = window.api.onMenu('menu:configuracion', () => setShowSettings(true))
     const offAbout = window.api.onMenu('menu:acerca-de', () => setShowAbout(true))
+    const offPropagation = window.api.onMenu('menu:propagacion', () => setShowPropagation(true))
+    const offMap = window.api.onMenu('menu:mapa-propagacion', () => setShowMap(true))
+    const offExport = window.api.onMenu('menu:exportar-adif', () => setShowExport(true))
+    const offManual = window.api.onMenu('menu:manual', () => setShowManual(true))
+    const offCheckUpdate = window.api.onMenu('menu:check-update', async () => {
+      const res = await window.api.checkForUpdates()
+      if (!res.ok) alert(res.message)
+    })
+    const offUpdateReady = window.api.onUpdateReady((info) => setUpdateInfo(info))
     return () => {
       offSettings()
       offAbout()
+      offPropagation()
+      offMap()
+      offExport()
+      offManual()
+      offCheckUpdate()
+      offUpdateReady()
     }
   }, [])
 
@@ -31,11 +83,70 @@ function App() {
         <UtcClock />
       </header>
 
-      <ContactForm onAdd={add} />
+      <ContactForm onAdd={add} operator={operator} hasDb={hasDb} />
+      <div className="active-db-bar">
+        <span className="active-db-label">Perfil</span>
+        <strong>{operator || '— Sin perfil —'}</strong>
+        {hasDb && (
+          <>
+            <span className="active-db-sep">·</span>
+            <span className="active-db-label">Base de datos</span>
+            <code title={activeProfile.dbPath}>{activeProfile.dbPath?.split(/[\\/]/).pop()}</code>
+          </>
+        )}
+        {!operator && <span className="settings-hint">Creá un perfil en Configuración.</span>}
+        {operator && !hasDb && (
+          <span className="settings-hint">Este perfil no tiene base de datos.</span>
+        )}
+      </div>
       <ContactTable contacts={contacts} onDelete={remove} />
 
-      {showSettings && <SettingsModal onClose={() => setShowSettings(false)} />}
+      {showSettings && (
+        <SettingsModal
+          onClose={() => {
+            setShowSettings(false)
+            refreshOperators()
+          }}
+          operator={operator}
+          onOperatorChange={changeOperator}
+        />
+      )}
       {showAbout && <AboutModal onClose={() => setShowAbout(false)} />}
+      {showPropagation && (
+        <div className="modal-overlay" onClick={() => setShowPropagation(false)}>
+          <div className="swx-modal" onClick={(e) => e.stopPropagation()}>
+            <button
+              className="modal-close swx-modal-close"
+              onClick={() => setShowPropagation(false)}
+              aria-label="Cerrar"
+            >
+              ✕
+            </button>
+            <SpaceWeatherPanel />
+          </div>
+        </div>
+      )}
+      {showMap && <PropagationMapModal onClose={() => setShowMap(false)} />}
+      {showExport && (
+        <ExportModal
+          operator={operator}
+          contactCount={contacts.length}
+          onClose={() => setShowExport(false)}
+        />
+      )}
+      {showManual && <ManualModal onClose={() => setShowManual(false)} />}
+      {updateInfo && (
+        <UpdateModal version={updateInfo.version} onClose={() => setUpdateInfo(null)} />
+      )}
+      {needsProfile && (
+        <ProfileSetupModal
+          onClose={() => setNeedsProfile(false)}
+          onCreate={() => {
+            setNeedsProfile(false)
+            setShowSettings(true)
+          }}
+        />
+      )}
     </div>
   )
 }

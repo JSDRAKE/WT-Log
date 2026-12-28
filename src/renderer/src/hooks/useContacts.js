@@ -1,23 +1,36 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 
-export function useContacts() {
+export function useContacts(operator) {
   const [contacts, setContacts] = useState([])
 
-  const refresh = () => window.api.contacts.list().then(setContacts)
+  const refresh = useCallback(() => {
+    window.api.contacts.list(operator).then(setContacts)
+  }, [operator])
 
   useEffect(() => {
     refresh()
-  }, [])
+  }, [refresh])
+
+  useEffect(() => {
+    const offIpc = window.api.onContactsChanged(refresh)
+    const offDom = () => refresh()
+    window.addEventListener('wtlog:contacts-refresh', offDom)
+    return () => {
+      offIpc()
+      window.removeEventListener('wtlog:contacts-refresh', offDom)
+    }
+  }, [refresh])
 
   const add = async (contact) => {
-    await window.api.contacts.add(contact)
+    const result = await window.api.contacts.add({ ...contact, operator })
     refresh()
+    return result
   }
 
   const remove = async (id) => {
-    await window.api.contacts.remove(id)
+    await window.api.contacts.remove(id, operator)
     refresh()
   }
 
-  return { contacts, add, remove }
+  return { contacts, add, remove, refresh }
 }

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import PropTypes from 'prop-types'
 import { useSettings } from '../hooks/useSettings'
 
@@ -44,15 +44,17 @@ const emptyForm = {
 }
 
 function nowUtc() {
-  return new Date().toISOString().slice(0, 16)
+  return new Date().toISOString().slice(0, 19)
 }
 
-export function ContactForm({ onAdd }) {
+export function ContactForm({ onAdd, operator, hasDb }) {
   const [form, setForm] = useState({ ...emptyForm, datetime: nowUtc() })
   const [band, setBand] = useState('40m')
   const [error, setError] = useState('')
   const [datetimeDirty, setDatetimeDirty] = useState(false)
-  const { settings } = useSettings()
+  const callsignRef = useRef(null)
+  const lookupTimer = useRef(null)
+  const { settings } = useSettings(operator)
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -62,6 +64,8 @@ export function ContactForm({ onAdd }) {
     }, 1000)
     return () => clearInterval(timer)
   }, [datetimeDirty])
+
+  useEffect(() => () => clearTimeout(lookupTimer.current), [])
 
   const set = (field) => (e) => setForm((f) => ({ ...f, [field]: e.target.value }))
 
@@ -86,6 +90,25 @@ export function ContactForm({ onAdd }) {
   const handleCallsignChange = (e) => {
     const value = e.target.value.toUpperCase().replace(/[^A-Z0-9/]/g, '')
     setForm((f) => ({ ...f, callsign: value }))
+    clearTimeout(lookupTimer.current)
+    lookupTimer.current = setTimeout(() => lookup(value), 900)
+  }
+
+  const lookup = async (callsign) => {
+    const cs = callsign.trim()
+    if (cs.length < 3) return
+    try {
+      const result = await window.api.lookupCallsign(cs, operator || null)
+      if (result?.ok) {
+        setForm((f) => ({
+          ...f,
+          name: f.name || result.name || '',
+          locator: f.locator || result.locator || ''
+        }))
+      }
+    } catch {
+      // lookup is best-effort
+    }
   }
 
   const handleFrequencyChange = (e) => {
@@ -99,6 +122,19 @@ export function ContactForm({ onAdd }) {
   const handleDateTimeChange = (e) => {
     setForm((f) => ({ ...f, datetime: e.target.value }))
     setDatetimeDirty(true)
+  }
+
+  const handleClear = () => {
+    clearTimeout(lookupTimer.current)
+    setForm((f) => ({
+      ...f,
+      callsign: '',
+      name: '',
+      locator: '',
+      notes: ''
+    }))
+    setError('')
+    callsignRef.current?.focus()
   }
 
   const handleSubmit = async (e) => {
@@ -116,11 +152,15 @@ export function ContactForm({ onAdd }) {
       await onAdd({
         ...form,
         station: settings.station_name || settings.user_callsign || '',
-        datetime: `${form.datetime}:00.000Z`,
+        datetime:
+          form.datetime.length === 16 ? `${form.datetime}:00.000Z` : `${form.datetime}.000Z`,
+        // QSO end time defaults to the moment the contact is logged.
+        time_off: new Date().toISOString().slice(11, 19),
         frequency_khz: parseFloat(form.frequency_khz)
       })
       setForm({ ...emptyForm, datetime: nowUtc(), frequency_khz: form.frequency_khz })
       setDatetimeDirty(false)
+      callsignRef.current?.focus()
     } catch (err) {
       setError(err.message)
     }
@@ -133,6 +173,7 @@ export function ContactForm({ onAdd }) {
           Fecha y hora (UTC)
           <input
             type="datetime-local"
+            step={1}
             value={form.datetime}
             onChange={handleDateTimeChange}
             required
@@ -175,6 +216,7 @@ export function ContactForm({ onAdd }) {
         <label>
           Indicativo
           <input
+            ref={callsignRef}
             type="text"
             placeholder="e.g. LU1ABC"
             value={form.callsign}
@@ -220,14 +262,33 @@ export function ContactForm({ onAdd }) {
           Notas
           <input type="text" value={form.notes} onChange={set('notes')} />
         </label>
-        <button type="submit">Agregar contacto</button>
+        <div className="form-actions">
+          <button type="button" className="btn-clear" onClick={handleClear}>
+            Limpiar
+          </button>
+          <button type="submit" disabled={!operator || !hasDb}>
+            Agregar contacto
+          </button>
+        </div>
       </div>
 
+      {!operator && (
+        <p className="settings-hint">
+          Seleccioná un perfil en Configuración para poder guardar contactos.
+        </p>
+      )}
+      {operator && !hasDb && (
+        <p className="settings-hint">
+          Este perfil no tiene base de datos. Creala desde Configuración → Base de datos.
+        </p>
+      )}
       {error && <p className="error">{error}</p>}
     </form>
   )
 }
 
 ContactForm.propTypes = {
-  onAdd: PropTypes.func.isRequired
+  onAdd: PropTypes.func.isRequired,
+  operator: PropTypes.string,
+  hasDb: PropTypes.bool
 }

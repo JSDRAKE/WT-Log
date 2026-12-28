@@ -6,34 +6,86 @@ const SECTIONS = [
   {
     id: 'usuario',
     label: 'Información de Usuario',
-    fields: [
-      { key: 'user_name', label: 'Nombre', type: 'text' },
-      { key: 'user_callsign', label: 'Indicativo', type: 'text' },
-      { key: 'user_email', label: 'Email', type: 'text' },
-      { key: 'user_locator', label: 'Locator', type: 'text' }
+    title: true,
+    children: [
+      {
+        id: 'estacion',
+        label: 'Estación',
+        fields: [
+          {
+            row: [
+              { key: 'station_name', label: 'Estación', type: 'text' },
+              { key: 'operator_name', label: 'Operador', type: 'text' }
+            ]
+          },
+          { key: 'full_name', label: 'Nombre', type: 'text' },
+          { key: 'address', label: 'Dirección', type: 'text' },
+          {
+            row: [
+              { key: 'cq_zone', label: 'Zona CQ', type: 'text' },
+              { key: 'itu_zone', label: 'Zona ITU', type: 'text' },
+              { key: 'grid_locator', label: 'Grid Locator', type: 'text' }
+            ]
+          },
+          { key: 'email', label: 'Correo Electrónico', type: 'text' }
+        ]
+      },
+      { id: 'base-datos', label: 'Base de datos', custom: 'dbinfo' }
     ]
   },
-  {
-    id: 'estacion',
-    label: 'Estación',
-    fields: [
-      { key: 'station_name', label: 'Nombre de la estación', type: 'text' },
-      { key: 'station_power', label: 'Potencia (W)', type: 'number' },
-      { key: 'station_antenna', label: 'Antena', type: 'text' }
-    ]
-  },
-  { id: 'base-datos', label: 'Base de datos', custom: 'dbinfo' },
   {
     id: 'servicios',
     label: 'Servicios Externos',
-    fields: [
-      { key: 'srv_qrz_user', label: 'QRZ.com usuario', type: 'text' },
-      { key: 'srv_qrz_pass', label: 'QRZ.com contraseña', type: 'password' },
-      { key: 'srv_lotw_user', label: 'LoTW usuario', type: 'text' },
+    children: [
       {
-        key: 'srv_qrz_lookup',
-        label: 'Consulta QRZ automática al agregar contacto',
-        type: 'checkbox'
+        id: 'proveedores',
+        label: 'Proveedores Externos',
+        fields: [
+          { type: 'title', label: 'QRZ.com' },
+          {
+            row: [
+              { key: 'srv_qrz_user', label: 'Usuario', type: 'text' },
+              { key: 'srv_qrz_pass', label: 'Contraseña', type: 'password' }
+            ]
+          },
+          { type: 'service', service: 'qrz' },
+          { type: 'title', label: 'HAMQTH.com' },
+          {
+            row: [
+              { key: 'srv_hamqth_user', label: 'Usuario', type: 'text' },
+              { key: 'srv_hamqth_pass', label: 'Contraseña', type: 'password' }
+            ]
+          },
+          { type: 'service', service: 'hamqth' }
+        ]
+      },
+      {
+        id: 'bd-externa',
+        label: 'Base de Datos Externo',
+        fields: [
+          { type: 'title', label: 'QRZ.com Logbook' },
+          {
+            row: [
+              {
+                key: 'ext_qrz_key',
+                label: 'API Key del Logbook',
+                type: 'password',
+                placeholder: 'XXXX-XXXX-XXXX-XXXX'
+              }
+            ]
+          },
+          { type: 'service', service: 'qrzlog' },
+          {
+            key: 'ext_qrz_upload',
+            label: 'Subir QSOs a QRZ automáticamente (espera 60 s antes de subir)',
+            type: 'checkbox'
+          },
+          { type: 'action', action: 'qrzPending', label: 'Subir QSOs pendientes a QRZ' },
+          {
+            type: 'note',
+            label: 'La API Key se obtiene en logbook.qrz.com/logbook (requiere suscripción QRZ).'
+          }
+        ]
       }
     ]
   },
@@ -68,7 +120,7 @@ const SECTIONS = [
       },
       {
         id: 'cat',
-        label: 'Interface CAT',
+        label: 'CAT',
         fields: [
           { key: 'hw_cat_port', label: 'Puerto serie', type: 'text', placeholder: 'e.g. COM3' },
           {
@@ -89,20 +141,95 @@ const SECTIONS = [
   },
   {
     id: 'software',
-    label: 'Software Integración',
-    fields: [
-      { key: 'sw_wsjtx_path', label: 'Ruta de WSJT-X', type: 'text' },
-      { key: 'sw_jtalert', label: 'Habilitar integración JTAlert', type: 'checkbox' },
-      { key: 'sw_log4om', label: 'Habilitar integración Log4OM', type: 'checkbox' }
+    label: 'Integración de Software',
+    children: [
+      {
+        id: 'conexiones',
+        label: 'Conexiones',
+        fields: [
+          {
+            key: 'conn_udp_enabled',
+            label: 'Enviar QSOs por UDP (Log4OM / N1MM / DXLog)',
+            type: 'checkbox'
+          },
+          {
+            row: [
+              { key: 'conn_host', label: 'Host destino', type: 'text' },
+              { key: 'conn_port', label: 'Puerto', type: 'number' }
+            ]
+          },
+          {
+            key: 'conn_udp_format',
+            label: 'Formato de envío',
+            type: 'select',
+            options: [
+              { value: 'n1mm', label: 'N1MM (Log4OM / N1MM / DXLog)' },
+              { value: 'adif', label: 'ADIF (Log4OM — incluye hora fin)' }
+            ]
+          },
+          {
+            key: 'conn_allow_incoming',
+            label: 'Permitir conexiones entrantes',
+            type: 'checkbox'
+          },
+          {
+            type: 'note',
+            label:
+              'Envía cada QSO al Host:Puerto indicado. Formato N1MM: contactinfo/contactdelete (Log4OM, N1MM, DXLog). Formato ADIF: un registro ADIF por QSO — usar en Log4OM si querés la columna QSO End Date (TIME_OFF); en Log4OM configurá el listener como ADIF_MESSAGE en ese puerto. N1MM/DXLog escuchan en Broadcast Data (por defecto 12060).'
+          }
+        ]
+      }
     ]
   },
+  { id: 'adif', label: 'Funciones de ADIF', children: [] },
   {
-    id: 'conexiones',
-    label: 'Conexiones',
-    fields: [
-      { key: 'conn_host', label: 'Host', type: 'text' },
-      { key: 'conn_port', label: 'Puerto', type: 'number' },
-      { key: 'conn_allow_incoming', label: 'Permitir conexiones entrantes', type: 'checkbox' }
+    id: 'aplicaciones',
+    label: 'Aplicaciones',
+    children: [
+      {
+        id: 'wsjtx',
+        label: 'WSJTX/JTDX',
+        fields: [
+          {
+            key: 'swjtx_udp_enabled',
+            label: 'Recibir contactos por UDP (WSJT-X/JTDX)',
+            type: 'checkbox'
+          },
+          {
+            key: 'swjtx_udp_port',
+            label: 'Puerto UDP',
+            type: 'text',
+            placeholder: '2237'
+          },
+          {
+            type: 'note',
+            label:
+              'En WSJT-X: File → Settings → Reporting → UDP Server (ej. 127.0.0.1:2237 o multicast 239.255.0.0:2237). Los QSOs registrados en WSJT-X se guardan automáticamente en el perfil activo.'
+          },
+          { type: 'title', label: 'N1MM/DXLog' },
+          {
+            key: 'n1mm_udp_enabled',
+            label: 'Recibir contactos por UDP (N1MM/DXLog)',
+            type: 'checkbox'
+          },
+          {
+            key: 'n1mm_udp_port',
+            label: 'Puerto UDP',
+            type: 'text',
+            placeholder: '12060'
+          },
+          {
+            type: 'note',
+            label:
+              'N1MM: Config → Config Ports → Broadcast Data → Contacts → 127.0.0.1:PUERTO. DXLog: Options → Broadcast → QSOs + "Use N1MM QSO Format" y configurar el puerto en Network configuration. Altas, ediciones y borrados se reflejan automáticamente.'
+          }
+        ]
+      },
+      {
+        id: 'otros',
+        label: 'Otros',
+        note: 'Otras integraciones de aplicaciones. Próximamente.'
+      }
     ]
   }
 ]
@@ -130,11 +257,14 @@ function Field({ field, value, onChange }) {
       {field.type === 'select' ? (
         <select value={value ?? ''} onChange={(e) => onChange(e.target.value)}>
           <option value="">—</option>
-          {field.options.map((o) => (
-            <option key={o} value={o}>
-              {o}
-            </option>
-          ))}
+          {field.options.map((o) => {
+            const opt = typeof o === 'string' ? { value: o, label: o } : o
+            return (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            )
+          })}
         </select>
       ) : (
         <input
@@ -153,71 +283,350 @@ Field.propTypes = {
     key: PropTypes.string.isRequired,
     label: PropTypes.string.isRequired,
     type: PropTypes.string,
-    options: PropTypes.arrayOf(PropTypes.string),
+    options: PropTypes.arrayOf(
+      PropTypes.oneOfType([
+        PropTypes.string,
+        PropTypes.shape({ value: PropTypes.string, label: PropTypes.string })
+      ])
+    ),
     placeholder: PropTypes.string
   }).isRequired,
   value: PropTypes.string,
   onChange: PropTypes.func.isRequired
 }
 
-function DbInfoPanel() {
-  const [info, setInfo] = useState(null)
+function ServiceCheck({ service, operator }) {
+  const [status, setStatus] = useState(null)
 
-  useEffect(() => {
-    window.api.dbInfo().then(setInfo)
-  }, [])
-
-  if (!info) return <p className="settings-hint">Cargando…</p>
+  const handleTest = async () => {
+    setStatus({ checking: true })
+    const result = await window.api.checkService(service, operator || null)
+    setStatus({ checking: false, result })
+  }
 
   return (
-    <div className="dbinfo">
-      <div className="dbinfo-row">
-        <span>Archivo de base de datos</span>
-        <code>{info.path}</code>
-      </div>
-      <div className="dbinfo-row">
-        <span>Contactos registrados</span>
-        <strong>{info.contacts}</strong>
-      </div>
+    <div className="service-check">
+      <button
+        type="button"
+        className="service-test"
+        onClick={handleTest}
+        disabled={status?.checking}
+      >
+        {status?.checking ? 'Probando…' : 'Probar conexión'}
+      </button>
+      {status?.result && (
+        <span className={`service-status ${status.result.ok ? 'ok' : 'fail'}`}>
+          {status.result.ok ? '✓' : '✗'} {status.result.message}
+          {status.result.ms ? ` (${status.result.ms} ms)` : ''}
+        </span>
+      )}
     </div>
   )
 }
 
-export function SettingsModal({ onClose }) {
-  const { settings, setSetting } = useSettings()
+ServiceCheck.propTypes = {
+  service: PropTypes.string.isRequired,
+  operator: PropTypes.string
+}
+
+function QrzUploadButton({ operator }) {
+  const [status, setStatus] = useState(null)
+
+  const handleUpload = async () => {
+    setStatus({ running: true })
+    const result = await window.api.uploadQrzPending(operator)
+    setStatus({ running: false, result })
+    window.dispatchEvent(new Event('wtlog:contacts-refresh'))
+  }
+
+  return (
+    <div className="service-check">
+      <button
+        type="button"
+        className="service-test"
+        onClick={handleUpload}
+        disabled={status?.running || !operator}
+      >
+        {status?.running ? 'Subiendo…' : 'Subir QSOs pendientes a QRZ'}
+      </button>
+      {status?.result && (
+        <span className={`service-status ${status.result.failed ? 'fail' : 'ok'}`}>
+          {status.result.uploaded} subidos, {status.result.failed} fallidos
+          {status.result.errors?.length ? ` — ${status.result.errors[0]}` : ''}
+        </span>
+      )}
+    </div>
+  )
+}
+
+QrzUploadButton.propTypes = {
+  operator: PropTypes.string
+}
+
+function DbInfoPanel({ operator, onOperatorChange, onChanged }) {
+  const [info, setInfo] = useState(null)
+  const [stations, setStations] = useState([])
+  const [newCallsign, setNewCallsign] = useState('')
+  const [error, setError] = useState('')
+
+  const refresh = () => {
+    window.api.dbInfo().then(setInfo)
+    window.api.listStationDbs().then(setStations)
+  }
+
+  useEffect(() => {
+    refresh()
+  }, [])
+
+  const handleCreate = async () => {
+    const callsign = newCallsign
+      .trim()
+      .toUpperCase()
+      .replace(/[^A-Z0-9/]/g, '')
+    if (!callsign) {
+      setError('Ingresá un indicativo')
+      return
+    }
+    const dir = await window.api.pickDirectory(info?.dir)
+    if (!dir) return
+    await window.api.createStationDb(callsign, dir)
+    setNewCallsign('')
+    setError('')
+    refresh()
+    onChanged()
+    onOperatorChange(callsign)
+  }
+
+  const handleDelete = async (callsign) => {
+    const ok = window.confirm(
+      `¿Eliminar la base de datos de ${callsign} con todos sus QSOs y su configuración?`
+    )
+    if (!ok) return
+    await window.api.operators.remove(callsign)
+    refresh()
+    onChanged()
+    if (operator === callsign) onOperatorChange('')
+  }
+
+  return (
+    <div className="dbinfo">
+      <div className="dbinfo-row">
+        <span>Carpeta de bases de datos</span>
+        <code>{info?.dir}</code>
+      </div>
+
+      <div className="dbinfo-row">
+        <span>Bases de datos por estación</span>
+        <div className="db-stations">
+          {stations.length === 0 && <p className="settings-hint">No hay estaciones creadas.</p>}
+          {stations.map((s) => (
+            <div key={s.callsign} className="db-station" title={s.path}>
+              <span className="db-station-name">
+                {s.callsign}
+                {s.name ? ` — ${s.name}` : ''}
+              </span>
+              <span className="db-station-count">{s.contacts} QSOs</span>
+              <button
+                type="button"
+                className="db-station-delete"
+                onClick={() => handleDelete(s.callsign)}
+                title="Eliminar base de datos"
+              >
+                ✕
+              </button>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div className="dbinfo-row">
+        <span>Nueva base de datos</span>
+        <div className="operator-new">
+          <input
+            type="text"
+            placeholder="INDICATIVO"
+            value={newCallsign}
+            onChange={(e) => setNewCallsign(e.target.value.toUpperCase())}
+            onKeyDown={(e) => e.key === 'Enter' && handleCreate()}
+          />
+          <button type="button" onClick={handleCreate}>
+            Crear
+          </button>
+        </div>
+        {error && <p className="error">{error}</p>}
+      </div>
+
+      <p className="settings-hint">
+        Cada base de datos se guarda en un archivo propio; la carpeta se elige al momento de
+        crearla.
+      </p>
+    </div>
+  )
+}
+
+DbInfoPanel.propTypes = {
+  operator: PropTypes.string,
+  onOperatorChange: PropTypes.func.isRequired,
+  onChanged: PropTypes.func.isRequired
+}
+
+export function SettingsModal({ onClose, operator, onOperatorChange }) {
+  const { settings, setSetting } = useSettings(operator || null)
   const allSections = flatten(SECTIONS)
-  const [activeId, setActiveId] = useState('usuario')
+  const [activeId, setActiveId] = useState('estacion')
+  const activeParent = SECTIONS.find((s) => s.children?.some((c) => c.id === 'estacion'))?.id
+  const [collapsed, setCollapsed] = useState(
+    () => new Set(SECTIONS.map((s) => s.id).filter((id) => id !== activeParent))
+  )
   const active = allSections.find((s) => s.id === activeId) || allSections[0]
+  const toggleGroup = (id) =>
+    setCollapsed((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  const [operators, setOperators] = useState([])
+  const activeProfile = operators.find((o) => o.callsign === operator)
+  const profileReady = !!operator && !!activeProfile?.hasDb
+  const [addingNew, setAddingNew] = useState(false)
+  const [newCallsign, setNewCallsign] = useState('')
+  const [operatorError, setOperatorError] = useState('')
+
+  const refreshOperators = () => window.api.operators.list().then(setOperators)
+
+  useEffect(() => {
+    refreshOperators()
+  }, [])
+
+  const handleOperatorSelect = (e) => {
+    setOperatorError('')
+    setAddingNew(false)
+    onOperatorChange(e.target.value)
+  }
+
+  const handleAddOperator = async () => {
+    const callsign = newCallsign
+      .trim()
+      .toUpperCase()
+      .replace(/[^A-Z0-9/]/g, '')
+    if (!callsign) {
+      setOperatorError('Ingresá un indicativo')
+      return
+    }
+    await window.api.operators.add(callsign)
+    setNewCallsign('')
+    setAddingNew(false)
+    setOperatorError('')
+    await refreshOperators()
+    onOperatorChange(callsign)
+  }
+
+  const handleDeleteOperator = async () => {
+    if (!operator) return
+    const ok = window.confirm(
+      `¿Eliminar el perfil ${operator} con todos sus QSOs y su configuración?`
+    )
+    if (!ok) return
+    await window.api.operators.remove(operator)
+    await refreshOperators()
+    onOperatorChange('')
+  }
 
   return (
     <div className="modal-overlay" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
         <aside className="settings-nav">
           <h2>Configuración</h2>
-          {SECTIONS.map((section) =>
-            section.children ? (
-              <div key={section.id} className="nav-group">
-                <span className="nav-group-title">{section.label}</span>
-                {section.children.map((child) => (
-                  <button
-                    key={child.id}
-                    className={child.id === activeId ? 'active' : ''}
-                    onClick={() => setActiveId(child.id)}
-                  >
-                    {child.label}
-                  </button>
-                ))}
+          <div className="operator-picker">
+            <div className="operator-row">
+              <label>
+                Estación
+                <select value={operator || ''} onChange={handleOperatorSelect}>
+                  <option value="" disabled>
+                    — Sin perfil —
+                  </option>
+                  {operators.map((o) => (
+                    <option key={o.callsign} value={o.callsign}>
+                      {o.callsign}
+                      {o.name ? ` — ${o.name}` : ''}
+                      {o.hasDb ? '' : ' (sin base de datos)'}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <div className="operator-actions">
+                <button
+                  type="button"
+                  className={addingNew ? 'active' : ''}
+                  onClick={() => setAddingNew((v) => !v)}
+                  title="Crear perfil"
+                >
+                  ＋
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDeleteOperator}
+                  disabled={!operator}
+                  title="Eliminar perfil"
+                >
+                  ✕
+                </button>
               </div>
-            ) : (
-              <button
-                key={section.id}
-                className={section.id === activeId ? 'active' : ''}
-                onClick={() => setActiveId(section.id)}
-              >
-                {section.label}
-              </button>
+            </div>
+            {addingNew && (
+              <div className="operator-new">
+                <input
+                  type="text"
+                  placeholder="INDICATIVO"
+                  value={newCallsign}
+                  onChange={(e) => setNewCallsign(e.target.value.toUpperCase())}
+                  onKeyDown={(e) => e.key === 'Enter' && handleAddOperator()}
+                  autoFocus
+                />
+                <button type="button" onClick={handleAddOperator}>
+                  Crear
+                </button>
+              </div>
+            )}
+            {operatorError && <p className="error">{operatorError}</p>}
+          </div>
+          {SECTIONS.map((section) => {
+            const hasChildren = section.children?.length > 0
+            const isOpen = hasChildren && !collapsed.has(section.id)
+            return (
+              <div key={section.id} className="nav-group">
+                {hasChildren ? (
+                  <button
+                    type="button"
+                    className={`nav-group-toggle nav-title-accent${isOpen ? ' open' : ''}`}
+                    onClick={() => toggleGroup(section.id)}
+                    aria-expanded={isOpen}
+                  >
+                    <span className="nav-caret">▸</span>
+                    <span className="nav-group-label">{section.label}</span>
+                  </button>
+                ) : (
+                  <span className="nav-group-title nav-title-accent">
+                    <span className="nav-group-label">{section.label}</span>
+                  </span>
+                )}
+                {isOpen && (
+                  <div className="nav-children">
+                    {section.children.map((child) => (
+                      <button
+                        key={child.id}
+                        className={child.id === activeId ? 'active' : ''}
+                        onClick={() => setActiveId(child.id)}
+                      >
+                        {child.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
             )
-          )}
+          })}
         </aside>
 
         <section className="settings-content">
@@ -229,17 +638,57 @@ export function SettingsModal({ onClose }) {
           </header>
 
           {active.custom === 'dbinfo' ? (
-            <DbInfoPanel />
+            <DbInfoPanel
+              operator={operator}
+              onOperatorChange={onOperatorChange}
+              onChanged={refreshOperators}
+            />
+          ) : !operator ? (
+            <p className="settings-hint">
+              Seleccioná o creá un perfil con el botón ＋ para configurar sus datos.
+            </p>
+          ) : !profileReady ? (
+            <p className="settings-hint">
+              Este perfil no tiene base de datos. Creala desde la sección Base de datos con el botón
+              Crear.
+            </p>
+          ) : active.note ? (
+            <p className="settings-hint">{active.note}</p>
           ) : (
             <div className="settings-fields">
-              {active.fields.map((field) => (
-                <Field
-                  key={field.key}
-                  field={field}
-                  value={settings[field.key]}
-                  onChange={(value) => setSetting(field.key, value)}
-                />
-              ))}
+              {active.fields.map((field) =>
+                field.type === 'title' ? (
+                  <h4 className="settings-subtitle" key={field.label}>
+                    {field.label}
+                  </h4>
+                ) : field.type === 'service' ? (
+                  <ServiceCheck key={field.service} service={field.service} operator={operator} />
+                ) : field.type === 'note' ? (
+                  <p className="settings-hint" key={field.label}>
+                    {field.label}
+                  </p>
+                ) : field.type === 'action' ? (
+                  <QrzUploadButton key={field.action} operator={operator} />
+                ) : field.row ? (
+                  <div className="settings-row" key={field.row.map((f) => f.key).join('-')}>
+                    {field.row.map((f) => (
+                      <Field
+                        key={f.key}
+                        field={f}
+                        value={settings[f.key]}
+                        onChange={(value) => setSetting(f.key, value)}
+                      />
+                    ))}
+                  </div>
+                ) : (
+                  <Field
+                    key={field.key}
+                    field={field}
+                    value={settings[field.key]}
+                    onChange={(value) => setSetting(field.key, value)}
+                  />
+                )
+              )}
               <p className="settings-hint">Los cambios se guardan automáticamente.</p>
             </div>
           )}
@@ -250,5 +699,7 @@ export function SettingsModal({ onClose }) {
 }
 
 SettingsModal.propTypes = {
-  onClose: PropTypes.func.isRequired
+  onClose: PropTypes.func.isRequired,
+  operator: PropTypes.string,
+  onOperatorChange: PropTypes.func.isRequired
 }

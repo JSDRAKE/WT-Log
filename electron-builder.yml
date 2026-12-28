@@ -1,23 +1,27 @@
-appId: com.electron.app
-productName: wt-log
+appId: ar.com.jsdrake.wtlog
+productName: WT Log
+copyright: Copyright © 2026 JSDRAKE - LU9WT
 directories:
-  buildResources: build
+  buildResources: resources
 files:
   - '!**/.vscode/*'
   - '!src/*'
   - '!electron.vite.config.{js,ts,mjs,cjs}'
-  - '!{.eslintcache,eslint.config.mjs,.prettierignore,.prettierrc.yaml,dev-app-update.yml,CHANGELOG.md,README.md}'
+  - '!{.eslintcache,eslint.config.mjs,.prettierrc.yaml,dev-app-update.yml,CHANGELOG.md,README.md}'
   - '!{.env,.env.*,.npmrc,pnpm-lock.yaml}'
 asarUnpack:
   - resources/**
 win:
-  executableName: wt-log
+  executableName: WTLog
+  target:
+    - nsis
 nsis:
-  artifactName: ${name}-${version}-setup.${ext}
-  shortcutName: ${productName}
-  uninstallDisplayName: ${productName}
+  artifactName: WT-Log-${version}-setup.${ext}
+  shortcutName: WT Log
+  uninstallDisplayName: WT Log
   createDesktopShortcut: always
 mac:
+  artifactName: WT-Log-${version}-${arch}-mac.${ext}
   entitlementsInherit: build/entitlements.mac.plist
   extendInfo:
     - NSCameraUsageDescription: Application requests access to the device's camera.
@@ -26,17 +30,23 @@ mac:
     - NSDownloadsFolderUsageDescription: Application requests access to the user's Downloads folder.
   notarize: false
 dmg:
-  artifactName: ${name}-${version}.${ext}
+  artifactName: WT-Log-${version}-${arch}.${ext}
+deb:
+  artifactName: WT-Log-${version}.${ext}
+rpm:
+  artifactName: WT-Log-${version}.${ext}
 linux:
   target:
     - AppImage
-    - snap
     - deb
-  maintainer: electronjs.org
+    - rpm
+    - snap
+  maintainer: lu9wt@jsdrake.com.ar
   category: Utility
 appImage:
-  artifactName: ${name}-${version}.${ext}
+  artifactName: WT-Log-${version}.${ext}
 npmRebuild: false
 publish:
-  provider: generic
-  url: https://example.com/auto-updates
+  provider: github
+  owner: JSDRAKE
+  repo: WT-Log

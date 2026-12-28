@@ -1,0 +1,97 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            command: pnpm build:win
+          - os: macos-latest
+            command: pnpm build:mac
+          - os: ubuntu-latest
+            command: pnpm build:linux
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install rpm build tools (Linux)
+        if: matrix.os == 'ubuntu-latest'
+        run: sudo apt-get update && sudo apt-get install -y rpm
+
+      - name: Build and package
+        run: ${{ matrix.command }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Generate release notes
+        shell: bash
+        run: |
+          TAG="${{ github.ref_name }}"
+          VER="$(node -p "require('./package.json').version")"
+          BASE="${{ github.server_url }}/${{ github.repository }}/releases/download/${TAG}"
+          cat > RELEASE_NOTES.md <<EOF
+          ## WT Log ${VER}
+
+          Logger de QSOs para radioaficionados — Electron + React.
+          Registra contactos manualmente o por integración UDP con
+          WSJT-X/JTDX y N1MM/DXLog, enriquece con QRZ/HAMQTH, exporta
+          ADIF y sube a QRZ Logbook.
+
+          ### Windows
+          - [Instalador (.exe)](${BASE}/WT-Log-${VER}-setup.exe)
+
+          ### macOS
+          - [DMG — Apple Silicon (arm64)](${BASE}/WT-Log-${VER}-arm64.dmg)
+          - [DMG — Intel (x64)](${BASE}/WT-Log-${VER}-x64.dmg)
+
+          ### Linux
+          - [AppImage](${BASE}/WT-Log-${VER}.AppImage)
+          - [DEB — Debian/Ubuntu](${BASE}/WT-Log-${VER}.deb)
+          - [RPM — Fedora/RHEL](${BASE}/WT-Log-${VER}.rpm)
+
+          > **macOS**: la app no está firmada; si Gatekeeper la bloquea,
+          clic derecho → Abrir, o \`xattr -cr /Applications/WT\\ Log.app\`.
+          > **Linux AppImage**: \`chmod +x WT-Log-${VER}.AppImage\` antes de ejecutar.
+          EOF
+
+      - name: Upload artifacts to release
+        uses: softprops/action-gh-release@v2
+        with:
+          body_path: RELEASE_NOTES.md
+          files: |
+            dist/*.exe
+            dist/*.dmg
+            dist/*.zip
+            dist/*.AppImage
+            dist/*.deb
+            dist/*.rpm
+            dist/*.snap
+            dist/*.blockmap
+            dist/latest*.yml
+          fail_on_unmatched_files: false

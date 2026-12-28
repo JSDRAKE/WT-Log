@@ -1,22 +1,10 @@
-import { Menu, dialog } from 'electron'
+import { Menu } from 'electron'
 import { is } from '@electron-toolkit/utils'
 
 function sendToRenderer(getWindow, channel) {
   const win = getWindow()
   if (win && !win.isDestroyed()) {
     win.webContents.send(channel)
-  }
-}
-
-async function checkForUpdates() {
-  try {
-    const { autoUpdater } = await import('electron-updater')
-    await autoUpdater.checkForUpdatesAndNotify()
-  } catch (error) {
-    dialog.showErrorBox(
-      'Buscar Actualización',
-      `No se pudo buscar actualizaciones:\n${error.message}`
-    )
   }
 }
 
@@ -50,10 +38,17 @@ export function createAppMenu(getWindow) {
       ]
     },
     {
+      label: 'Propagación',
+      submenu: [
+        menuItem('Datos Solares y Propagación', 'menu:propagacion'),
+        menuItem('Mapa de Propagación DR2W', 'menu:mapa-propagacion')
+      ]
+    },
+    {
       label: 'Ayuda',
       submenu: [
         menuItem('Manual', 'menu:manual'),
-        { label: 'Buscar Actualización', click: checkForUpdates },
+        menuItem('Buscar Actualización', 'menu:check-update'),
         { type: 'separator' },
         menuItem('Acerca de WT Log', 'menu:acerca-de')
       ]
