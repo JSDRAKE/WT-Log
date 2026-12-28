@@ -147,9 +147,36 @@ const SECTIONS = [
         id: 'conexiones',
         label: 'Conexiones',
         fields: [
-          { key: 'conn_host', label: 'Host', type: 'text' },
-          { key: 'conn_port', label: 'Puerto', type: 'number' },
-          { key: 'conn_allow_incoming', label: 'Permitir conexiones entrantes', type: 'checkbox' }
+          {
+            key: 'conn_udp_enabled',
+            label: 'Enviar QSOs por UDP (Log4OM / N1MM / DXLog)',
+            type: 'checkbox'
+          },
+          {
+            row: [
+              { key: 'conn_host', label: 'Host destino', type: 'text' },
+              { key: 'conn_port', label: 'Puerto', type: 'number' }
+            ]
+          },
+          {
+            key: 'conn_udp_format',
+            label: 'Formato de envío',
+            type: 'select',
+            options: [
+              { value: 'n1mm', label: 'N1MM (Log4OM / N1MM / DXLog)' },
+              { value: 'adif', label: 'ADIF (Log4OM — incluye hora fin)' }
+            ]
+          },
+          {
+            key: 'conn_allow_incoming',
+            label: 'Permitir conexiones entrantes',
+            type: 'checkbox'
+          },
+          {
+            type: 'note',
+            label:
+              'Envía cada QSO al Host:Puerto indicado. Formato N1MM: contactinfo/contactdelete (Log4OM, N1MM, DXLog). Formato ADIF: un registro ADIF por QSO — usar en Log4OM si querés la columna QSO End Date (TIME_OFF); en Log4OM configurá el listener como ADIF_MESSAGE en ese puerto. N1MM/DXLog escuchan en Broadcast Data (por defecto 12060).'
+          }
         ]
       }
     ]
@@ -230,11 +257,14 @@ function Field({ field, value, onChange }) {
       {field.type === 'select' ? (
         <select value={value ?? ''} onChange={(e) => onChange(e.target.value)}>
           <option value="">—</option>
-          {field.options.map((o) => (
-            <option key={o} value={o}>
-              {o}
-            </option>
-          ))}
+          {field.options.map((o) => {
+            const opt = typeof o === 'string' ? { value: o, label: o } : o
+            return (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            )
+          })}
         </select>
       ) : (
         <input
@@ -253,7 +283,12 @@ Field.propTypes = {
     key: PropTypes.string.isRequired,
     label: PropTypes.string.isRequired,
     type: PropTypes.string,
-    options: PropTypes.arrayOf(PropTypes.string),
+    options: PropTypes.arrayOf(
+      PropTypes.oneOfType([
+        PropTypes.string,
+        PropTypes.shape({ value: PropTypes.string, label: PropTypes.string })
+      ])
+    ),
     placeholder: PropTypes.string
   }).isRequired,
   value: PropTypes.string,
