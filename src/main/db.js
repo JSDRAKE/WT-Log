@@ -75,6 +75,7 @@ function initSchema(db) {
       station TEXT NOT NULL DEFAULT '',
       operator TEXT NOT NULL DEFAULT '',
       notes TEXT NOT NULL DEFAULT '',
+      time_off TEXT NOT NULL DEFAULT '',
       ext_state TEXT NOT NULL DEFAULT '{}'
     )
   `)
@@ -113,6 +114,9 @@ function initSchema(db) {
   }
   if (!columns.includes('ext_state')) {
     db.exec("ALTER TABLE contacts ADD COLUMN ext_state TEXT NOT NULL DEFAULT '{}'")
+  }
+  if (!columns.includes('time_off')) {
+    db.exec("ALTER TABLE contacts ADD COLUMN time_off TEXT NOT NULL DEFAULT ''")
   }
 
   const operatorColumns = db
@@ -186,9 +190,9 @@ export function addContact(contact) {
   }
   const stmt = getDb(operator || null).prepare(`
     INSERT INTO contacts
-      (datetime, frequency_khz, mode, callsign, name, rst_sent, rst_rcvd, locator, station, operator, notes)
+      (datetime, frequency_khz, mode, callsign, name, rst_sent, rst_rcvd, locator, station, operator, notes, time_off)
     VALUES
-      (@datetime, @frequency_khz, @mode, @callsign, @name, @rst_sent, @rst_rcvd, @locator, @station, @operator, @notes)
+      (@datetime, @frequency_khz, @mode, @callsign, @name, @rst_sent, @rst_rcvd, @locator, @station, @operator, @notes, @time_off)
   `)
   const result = stmt.run({
     datetime: contact.datetime,
@@ -201,7 +205,8 @@ export function addContact(contact) {
     locator: contact.locator || '',
     station: contact.station || '',
     operator,
-    notes: contact.notes || ''
+    notes: contact.notes || '',
+    time_off: contact.time_off || ''
   })
   return { id: Number(result.lastInsertRowid) }
 }
@@ -224,7 +229,8 @@ export function updateContact(id, operator, fields) {
     'rst_rcvd',
     'locator',
     'station',
-    'notes'
+    'notes',
+    'time_off'
   ]
   const sets = []
   const values = []
