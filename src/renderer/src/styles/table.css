@@ -43,3 +43,31 @@ td.empty {
   padding: 32px;
   letter-spacing: 0.5px;
 }
+
+.log-search {
+  padding: 8px 12px;
+  font-size: 0.85rem;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  background: rgba(255, 255, 255, 0.05);
+  color: inherit;
+  min-width: 280px;
+}
+
+.log-search:focus {
+  outline: none;
+  border-color: rgba(126, 201, 143, 0.6);
+}
+
+.table-scroll {
+  max-height: 62vh;
+  overflow-y: auto;
+  border-radius: 10px;
+}
+
+.table-scroll thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+
