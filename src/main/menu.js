@@ -22,6 +22,7 @@ export function createAppMenu(getWindow) {
         menuItem('Crear Log', 'menu:crear-log', 'CmdOrCtrl+N'),
         menuItem('Cargar Log', 'menu:cargar-log', 'CmdOrCtrl+O'),
         menuItem('Exportar ADIF', 'menu:exportar-adif', 'CmdOrCtrl+Shift+E'),
+        menuItem('Importar ADIF', 'menu:importar-adif'),
         { type: 'separator' },
         menuItem('Configuración', 'menu:configuracion', 'CmdOrCtrl+,'),
         { type: 'separator' },
