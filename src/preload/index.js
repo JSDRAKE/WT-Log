@@ -6,6 +6,7 @@ const api = {
   contacts: {
     list: (operator) => ipcRenderer.invoke('contacts:list', operator),
     add: (contact) => ipcRenderer.invoke('contacts:add', contact),
+    update: (id, operator, fields) => ipcRenderer.invoke('contacts:update', id, operator, fields),
     remove: (id, operator) => ipcRenderer.invoke('contacts:delete', id, operator)
   },
   operators: {
@@ -31,6 +32,7 @@ const api = {
   uploadQrzPending: (operator) => ipcRenderer.invoke('upload:qrzPending', operator),
   exportAdif: (options) => ipcRenderer.invoke('adif:export', options),
   importAdif: (operator) => ipcRenderer.invoke('adif:import', { operator }),
+  openLogWindow: () => ipcRenderer.invoke('window:openLog'),
   onMenu: (channel, callback) => {
     const listener = () => callback()
     ipcRenderer.on(channel, listener)
