@@ -33,6 +33,7 @@ import {
 } from './services'
 import { autoUpdater } from 'electron-updater'
 import { startWsJtx, stopWsJtx } from './wsjtx'
+import { startCat, stopCat, catSetFreqMode, catGetState, listSerialPorts } from './cat'
 import {
   startN1mm,
   stopN1mm,
@@ -339,6 +340,30 @@ function refreshN1mmListener() {
   }
 }
 
+function refreshCatListener() {
+  const global = getAllSettings(null)
+  const op = global.active_operator || ''
+  const s = op ? getAllSettings(op) : {}
+  const enabled = s.cat_enabled === '1'
+  if (enabled) {
+    startCat({
+      host: '127.0.0.1',
+      port: 4532,
+      model: s.cat_model || '',
+      device: s.cat_device || '',
+      baud: s.cat_baud || '',
+      pollMs: 3000,
+      onState: (state) => {
+        for (const win of BrowserWindow.getAllWindows()) {
+          if (!win.isDestroyed()) win.webContents.send('cat:state', state)
+        }
+      }
+    })
+  } else {
+    stopCat()
+  }
+}
+
 function refreshWsJtxListener() {
   const global = getAllSettings(null)
   const op = global.active_operator || ''
@@ -439,6 +464,15 @@ app.whenReady().then(() => {
     // after UPLOAD_DELAY_MS so the contact can still be deleted/edited.
     const result = insertContactWithUploadQueue(contact)
     await maybeSendContactUdp(contact.operator, { ...contact, id: result.id })
+    try {
+      const s = getAllSettings(contact.operator)
+      if (s.cat_enabled === '1' && s.cat_set_on_save === '1') {
+        const ok = await catSetFreqMode(contact.frequency_khz, contact.mode)
+        console.log(`[cat] set freq/mode ${contact.frequency_khz} kHz ${contact.mode}: ${ok ? 'OK' : 'falló'}`)
+      }
+    } catch (err) {
+      console.error('[cat] set on save failed:', err.message)
+    }
     notifyContactsChanged()
     return result
   })
@@ -541,9 +575,15 @@ app.whenReady().then(() => {
   ipcMain.handle('settings:getAll', (_event, owner) => getAllSettings(owner))
   ipcMain.handle('settings:set', (_event, key, value, owner) => {
     setSetting(key, value, owner)
-    if (key === 'active_operator' || key.startsWith('swjtx_') || key.startsWith('n1mm_')) {
+    if (
+      key === 'active_operator' ||
+      key.startsWith('swjtx_') ||
+      key.startsWith('n1mm_') ||
+      key.startsWith('cat_')
+    ) {
       refreshWsJtxListener()
       refreshN1mmListener()
+      refreshCatListener()
     }
   })
   ipcMain.handle('db:info', () => getDbInfo())
@@ -571,6 +611,9 @@ app.whenReady().then(() => {
     })
     return { ok: true }
   })
+  ipcMain.handle('cat:state', () => catGetState())
+  ipcMain.handle('cat:listPorts', () => listSerialPorts())
+  ipcMain.handle('cat:set', (_event, freqKhz, mode) => catSetFreqMode(freqKhz, mode))
   ipcMain.handle('update:install', () => {
     autoUpdater.quitAndInstall()
   })
@@ -691,6 +734,7 @@ app.whenReady().then(() => {
   processPendingUploads()
   refreshWsJtxListener()
   refreshN1mmListener()
+  refreshCatListener()
 
   createWindow()
   createAppMenu(() => mainWindow)
@@ -707,6 +751,7 @@ app.whenReady().then(() => {
 // for applications and their menu bar to stay active until the user quits
 // explicitly with Cmd + Q.
 app.on('window-all-closed', () => {
+  stopCat()
   if (process.platform !== 'darwin') {
     app.quit()
   }
