@@ -26,6 +26,7 @@ export function ContactForm({ onAdd, operator, hasDb }) {
   const [datetimeDirty, setDatetimeDirty] = useState(false)
   const callsignRef = useRef(null)
   const lookupTimer = useRef(null)
+  const lastCat = useRef(null)
   const { settings } = useSettings(operator)
 
   useEffect(() => {
@@ -39,7 +40,34 @@ export function ContactForm({ onAdd, operator, hasDb }) {
 
   useEffect(() => () => clearTimeout(lookupTimer.current), [])
 
+  // CAT (rigctld): sync radio frequency into the form when the radio changes.
+  // Mode is NOT synced — the radio only reports sidebands (USB/LSB/CW), while
+  // the real mode (FT8, RTTY...) comes from digital programs like JTDX and
+  // is set manually in the form.
+  useEffect(() => {
+    if (settings.cat_enabled !== '1') return undefined
+    return window.api.cat.onState((s) => {
+      if (!s?.connected || !s.freqKhz) return
+      const freq = String(s.freqKhz)
+      if (lastCat.current === freq) return
+      lastCat.current = freq
+      setForm((f) => ({ ...f, frequency_khz: freq }))
+      const freqNum = parseFloat(freq)
+      const match = Number.isFinite(freqNum)
+        ? BANDS.find((b) => freqNum >= b.min && freqNum <= b.max)
+        : null
+      if (match) setBand(match.name)
+    })
+  }, [settings.cat_enabled])
+
   const set = (field) => (e) => setForm((f) => ({ ...f, [field]: e.target.value }))
+
+  const sendToRadio = (freqKhz, mode) => {
+    if (settings.cat_enabled !== '1') return
+    const freq = parseFloat(freqKhz)
+    if (!Number.isFinite(freq) || freq <= 0) return
+    window.api.cat.set(freq, mode).catch(() => {})
+  }
 
   const handleModeChange = (e) => {
     const mode = e.target.value
@@ -56,6 +84,7 @@ export function ContactForm({ onAdd, operator, hasDb }) {
         ...f,
         frequency_khz: String(selected.min)
       }))
+      sendToRadio(selected.min, form.mode)
     }
   }
 
@@ -89,6 +118,13 @@ export function ContactForm({ onAdd, operator, hasDb }) {
     const freq = parseFloat(value)
     const match = BANDS.find((b) => freq >= b.min && freq <= b.max)
     setBand(match ? match.name : '')
+  }
+
+  const handleFrequencyKeyDown = (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault()
+      sendToRadio(form.frequency_khz, form.mode)
+    }
   }
 
   const handleDateTimeChange = (e) => {
@@ -171,6 +207,7 @@ export function ContactForm({ onAdd, operator, hasDb }) {
             placeholder="e.g. 14250"
             value={form.frequency_khz}
             onChange={handleFrequencyChange}
+            onKeyDown={handleFrequencyKeyDown}
             required
           />
         </label>
