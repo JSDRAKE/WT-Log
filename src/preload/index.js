@@ -49,6 +49,16 @@ const api = {
     ipcRenderer.on('contacts:changed', listener)
     return () => ipcRenderer.removeListener('contacts:changed', listener)
   },
+  cat: {
+    state: () => ipcRenderer.invoke('cat:state'),
+    listPorts: () => ipcRenderer.invoke('cat:listPorts'),
+    set: (freqKhz, mode) => ipcRenderer.invoke('cat:set', freqKhz, mode),
+    onState: (callback) => {
+      const listener = (_event, info) => callback(info)
+      ipcRenderer.on('cat:state', listener)
+      return () => ipcRenderer.removeListener('cat:state', listener)
+    }
+  },
   checkForUpdates: () => ipcRenderer.invoke('update:check'),
   installUpdate: () => ipcRenderer.invoke('update:install'),
   onUpdateReady: (callback) => {
