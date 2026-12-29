@@ -762,3 +762,40 @@
 .manual-faq dd {
   margin: 4px 0 0 0;
 }
+
+.export-modal-actions .delete {
+  margin-right: auto;
+}
+
+.callsign-lookup {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.callsign-lookup input {
+  flex: 1;
+  min-width: 0;
+}
+
+.lookup-btn {
+  flex: none;
+  width: 38px;
+  padding: 7px 0;
+  font-size: 0.95rem;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 6px;
+  color: inherit;
+  cursor: pointer;
+}
+
+.lookup-btn:hover:not(:disabled) {
+  background: rgba(126, 201, 143, 0.15);
+  border-color: rgba(126, 201, 143, 0.5);
+}
+
+.lookup-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
