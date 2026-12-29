@@ -211,12 +211,12 @@ export function ManualModal({ onClose }) {
                 QRZ y opciones de subida automática (ver sección 8).
               </li>
               <li>
-                <strong>Configuración de Hardware</strong>: Audio/Keyer, CAT y conexiones — campos
-                reservados para futuras integraciones.
+                <strong>Configuración de Hardware → CAT (hamlib)</strong>: control de la radio por
+                CAT mediante rigctld (ver sección 11).
               </li>
               <li>
-                <strong>Integración de Software → Conexiones</strong>: host/puerto y control de
-                conexiones entrantes (reservado).
+                <strong>Integración de Software → Conexiones</strong>: envío UDP saliente de QSOs a
+                Log4OM / N1MM / DXLog en formato N1MM o ADIF.
               </li>
               <li>
                 <strong>Aplicaciones → WSJTX/JTDX</strong>: recepción UDP de WSJT-X/JTDX y de
@@ -331,7 +331,71 @@ export function ManualModal({ onClose }) {
           </section>
 
           <section className="manual-section">
-            <h3>11. Exportar a ADIF</h3>
+            <h3>11. Control de CAT (hamlib / rigctld)</h3>
+            <p>
+              WT Log puede <strong>leer y comandar su radio por CAT</strong> usando{' '}
+              <strong>rigctld</strong>, el demonio de control de radio del proyecto hamlib, a través
+              de TCP en <code>127.0.0.1:4532</code>.
+            </p>
+            <h4>En WT Log</h4>
+            <ol>
+              <li>
+                Vaya a <strong>Configuración → Configuración de Hardware → CAT (hamlib)</strong>.
+              </li>
+              <li>
+                Active <strong>«Habilitar CAT (rigctld / hamlib)»</strong>.
+              </li>
+              <li>
+                Elija el <strong>modelo de radio</strong> en el desplegable (incluye Icom, Yaesu,
+                Kenwood, Elecraft y FlexRadio) o deje <strong>«Externo»</strong> si ya tiene un
+                rigctld corriendo.
+              </li>
+              <li>
+                Complete <strong>Dispositivo serie</strong> (el puerto CAT de la radio: aparece como{' '}
+                <code>COMx</code> en Windows o <code>/dev/ttyUSBx</code> en Linux; el campo sugiere
+                los puertos detectados) y <strong>Baudrate</strong> (típico <code>115200</code> en
+                conexión USB CI-V).
+              </li>
+              <li>
+                Opcionalmente active{' '}
+                <strong>«Setear frecuencia y modo en la radio al guardar un QSO»</strong>.
+              </li>
+            </ol>
+            <p>
+              Si ya hay un rigctld escuchando en <code>127.0.0.1:4532</code> (por ejemplo el que
+              levanta WSJT-X/JTDX), WT Log se conecta a él como <strong>cliente</strong> en lugar de
+              abrir el puerto serie — varios programas comparten la misma radio sin conflicto. Si no
+              hay ninguno, WT Log lanza el rigctld incluido en el paquete y lo cierra al salir.
+            </p>
+            <h4>Qué hace</h4>
+            <ul>
+              <li>
+                <strong>Lee la radio</strong>: la frecuencia actual se vuelca automáticamente en el
+                formulario (con su banda). El <strong>modo no se sincroniza</strong>: la radio solo
+                reporta USB/LSB/CW, mientras los modos reales como FT8, RTTY o PSK31 los conocen los
+                programas digitales y se eligen manualmente.
+              </li>
+              <li>
+                <strong>Comanda la radio</strong>: al elegir una banda o presionar <Kbd>Enter</Kbd>{' '}
+                en el campo frecuencia, WT Log mueve la radio a la frecuencia de la banda con el
+                modo correspondiente (USB en bandas ≥10 MHz, LSB por debajo, para SSB y modos
+                digitales).
+              </li>
+              <li>
+                <strong>Set-on-save</strong>: si activó la opción, al guardar un QSO la radio salta
+                a esa frecuencia y modo.
+              </li>
+            </ul>
+            <h4>Compartir la radio con WSJT-X / JTDX</h4>
+            <p>
+              Para que todos los programas usen el mismo rigctld (y nadie más abra el puerto serie),
+              en WSJT-X/JTDX elija <code>Rig → Hamlib NET rigctl</code> y servidor{' '}
+              <code>127.0.0.1:4532</code>.
+            </p>
+          </section>
+
+          <section className="manual-section">
+            <h3>12. Exportar a ADIF</h3>
             <p>
               Desde el menú <strong>Archivo → Exportar ADIF</strong> (o <Kbd>Ctrl</Kbd>+
               <Kbd>Shift</Kbd>+<Kbd>E</Kbd>) se abre un modal con opciones:
@@ -363,7 +427,7 @@ export function ManualModal({ onClose }) {
           </section>
 
           <section className="manual-section">
-            <h3>12. Clima espacial y propagación</h3>
+            <h3>13. Clima espacial y propagación</h3>
             <p>
               El menú <strong>Propagación</strong> ofrece:
             </p>
@@ -380,7 +444,7 @@ export function ManualModal({ onClose }) {
           </section>
 
           <section className="manual-section">
-            <h3>13. Menú nativo y atajos</h3>
+            <h3>14. Menú nativo y atajos</h3>
             <table className="manual-table">
               <thead>
                 <tr>
@@ -433,7 +497,7 @@ export function ManualModal({ onClose }) {
           </section>
 
           <section className="manual-section">
-            <h3>14. Solución de problemas</h3>
+            <h3>15. Solución de problemas</h3>
             <dl className="manual-faq">
               <dt>El formulario está deshabilitado</dt>
               <dd>
@@ -457,6 +521,15 @@ export function ManualModal({ onClose }) {
                 La subida tiene 60 s de demora; si eliminó el contacto antes, no se sube. Revise la
                 API Key en Base de Datos Externo y use «Subir pendientes» para forzar el reintento.
               </dd>
+              <dt>La radio no responde al CAT</dt>
+              <dd>
+                Verifique en <strong>Configuración → CAT (hamlib)</strong> que el puerto serie sea
+                el correcto (el campo sugiere los detectados), el baudrate (115200 típico en USB
+                CI-V) y que el modelo del desplegable coincida con su equipo. Si usa WSJT-X/JTDX,
+                configure ahí <code>Hamlib NET rigctl</code> en <code>127.0.0.1:4532</code> para
+                compartir el mismo rigctld — dos programas no pueden abrir el mismo puerto serie a
+                la vez.
+              </dd>
               <dt>El QSO aparece duplicado</dt>
               <dd>
                 WSJT-X puede emitir el mismo QSO más de una vez (unicast + multicast). WT Log
@@ -467,7 +540,7 @@ export function ManualModal({ onClose }) {
           </section>
 
           <section className="manual-section">
-            <h3>15. Acerca de</h3>
+            <h3>16. Acerca de</h3>
             <p>
               WT Log — Libro de Guardia para Radioaficionados. Versión <strong>1.0.0</strong>.
             </p>
