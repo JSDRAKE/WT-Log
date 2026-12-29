@@ -11,3 +11,5 @@ out
 *.pdf
 
 /
+# Bundled rigctld binaries (fetched by scripts/fetch-rigctld.mjs)
+resources/rigctld/
