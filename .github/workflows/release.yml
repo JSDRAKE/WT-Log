@@ -44,6 +44,9 @@ jobs:
         if: matrix.os == 'ubuntu-latest'
         run: sudo apt-get update && sudo apt-get install -y rpm
 
+      - name: Fetch rigctld binaries (hamlib)
+        run: pnpm fetch:rigctld
+
       - name: Build and package
         run: ${{ matrix.command }}
         env:
