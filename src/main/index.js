@@ -386,8 +386,8 @@ if (!gotLock) {
 function createWindow() {
   // Create the browser window.
   mainWindow = new BrowserWindow({
-    width: 900,
-    height: 700,
+    width: 1200,
+    height: 950,
     show: false,
     autoHideMenuBar: false,
     ...(process.platform === 'linux' ? { icon } : {}),
@@ -439,6 +439,7 @@ app.whenReady().then(() => {
     // after UPLOAD_DELAY_MS so the contact can still be deleted/edited.
     const result = insertContactWithUploadQueue(contact)
     await maybeSendContactUdp(contact.operator, { ...contact, id: result.id })
+    notifyContactsChanged()
     return result
   })
   ipcMain.handle('contacts:update', async (_event, id, operator, fields) => {
@@ -446,10 +447,43 @@ app.whenReady().then(() => {
     if (ok) notifyContactsChanged()
     return { ok }
   })
+  // Bulk-enriches contacts missing name and/or locator via the
+  // configured lookup services (QRZ -> HAMQTH). Only empty fields are
+  // filled; existing values are never overwritten. Progress is pushed
+  // to the caller as 'contacts:enrich-progress' events.
+  ipcMain.handle('contacts:enrich', async (event, operator) => {
+    const targets = listContacts(operator).filter((c) => !c.name || !c.locator)
+    let updated = 0
+    let failed = 0
+    for (let i = 0; i < targets.length; i++) {
+      const c = targets[i]
+      try {
+        const res = await lookupCallsign(c.callsign, operator)
+        if (res?.ok && (res.name || res.locator)) {
+          updateContact(c.id, operator, {
+            name: c.name || res.name || '',
+            locator: c.locator || res.locator || ''
+          })
+          updated++
+        } else {
+          failed++
+        }
+      } catch {
+        failed++
+      }
+      event.sender.send('contacts:enrich-progress', { done: i + 1, total: targets.length })
+      // Be gentle with the lookup services.
+      await new Promise((r) => setTimeout(r, 120))
+    }
+    if (updated > 0) notifyContactsChanged()
+    return { ok: true, total: targets.length, updated, failed }
+  })
+
   ipcMain.handle('contacts:delete', async (_event, id, operator) => {
     const contact = getContact(id, operator)
     if (contact) await maybeSendContactUdp(operator, contact, { remove: true })
     deleteContact(id, operator)
+    notifyContactsChanged()
   })
 
   // External logbook uploads
@@ -611,8 +645,7 @@ app.whenReady().then(() => {
         { name: 'Todos los archivos', extensions: ['*'] }
       ]
     })
-    if (result.canceled || result.filePaths.length === 0)
-      return { ok: false, canceled: true }
+    if (result.canceled || result.filePaths.length === 0) return { ok: false, canceled: true }
     const filePath = result.filePaths[0]
     let parsed
     try {
@@ -630,9 +663,7 @@ app.whenReady().then(() => {
 
     // Dedup against existing contacts and within the file itself
     // (same callsign + datetime = same QSO).
-    const seen = new Set(
-      listContacts(operator).map((c) => `${c.callsign}|${c.datetime}`)
-    )
+    const seen = new Set(listContacts(operator).map((c) => `${c.callsign}|${c.datetime}`))
     let imported = 0
     const skipped = [...parsed.skipped]
     for (const c of parsed.contacts) {
