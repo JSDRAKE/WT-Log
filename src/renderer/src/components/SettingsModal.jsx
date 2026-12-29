@@ -120,20 +120,80 @@ const SECTIONS = [
       },
       {
         id: 'cat',
-        label: 'CAT',
+        label: 'CAT (hamlib)',
         fields: [
-          { key: 'hw_cat_port', label: 'Puerto serie', type: 'text', placeholder: 'e.g. COM3' },
           {
-            key: 'hw_cat_baud',
-            label: 'Baudrate',
-            type: 'select',
-            options: ['4800', '9600', '19200', '38400', '57600', '115200']
+            key: 'cat_enabled',
+            label: 'Habilitar CAT (rigctld / hamlib)',
+            type: 'checkbox'
           },
           {
-            key: 'hw_cat_radio',
+            key: 'cat_model',
             label: 'Modelo de radio',
-            type: 'text',
-            placeholder: 'e.g. Yaesu FT-891'
+            type: 'select',
+            options: [
+              { value: '', label: 'Externo — rigctld ya está corriendo' },
+              { value: '3073', label: 'Icom IC-7300' },
+              { value: '3094', label: 'Icom IC-7300 MKII' },
+              { value: '3085', label: 'Icom IC-705' },
+              { value: '3070', label: 'Icom IC-7100' },
+              { value: '3056', label: 'Icom IC-7800' },
+              { value: '3075', label: 'Icom IC-7850/7851' },
+              { value: '3060', label: 'Icom IC-7000' },
+              { value: '3063', label: 'Icom IC-7600' },
+              { value: '3078', label: 'Icom IC-7610' },
+              { value: '3081', label: 'Icom IC-9700' },
+              { value: '3068', label: 'Icom IC-9100' },
+              { value: '1036', label: 'Yaesu FT-891' },
+              { value: '1049', label: 'Yaesu FT-710' },
+              { value: '1035', label: 'Yaesu FT-991' },
+              { value: '1040', label: 'Yaesu FTDX-101D' },
+              { value: '1044', label: 'Yaesu FTDX-101MP' },
+              { value: '1042', label: 'Yaesu FTDX-10' },
+              { value: '1028', label: 'Yaesu FT-950' },
+              { value: '1029', label: 'Yaesu FT-2000' },
+              { value: '1027', label: 'Yaesu FT-450' },
+              { value: '1016', label: 'Yaesu FT-990' },
+              { value: '1020', label: 'Yaesu FT-817' },
+              { value: '2041', label: 'Kenwood TS-890S' },
+              { value: '2031', label: 'Kenwood TS-590S' },
+              { value: '2037', label: 'Kenwood TS-590SG' },
+              { value: '2039', label: 'Kenwood TS-990S' },
+              { value: '2010', label: 'Kenwood TS-870S' },
+              { value: '2004', label: 'Kenwood TS-570D' },
+              { value: '2014', label: 'Kenwood TS-2000' },
+              { value: '2029', label: 'Elecraft K3' },
+              { value: '2043', label: 'Elecraft K3S' },
+              { value: '2045', label: 'Elecraft KX3' },
+              { value: '2047', label: 'Elecraft K4' },
+              { value: '2048', label: 'FlexRadio PowerSDR' }
+            ]
+          },
+          {
+            row: [
+              {
+                key: 'cat_device',
+                label: 'Dispositivo serie',
+                type: 'text',
+                placeholder: 'COM5 o /dev/ttyUSB0'
+              },
+              {
+                key: 'cat_baud',
+                label: 'Baudrate',
+                type: 'select',
+                options: ['4800', '9600', '19200', '38400', '57600', '115200']
+              }
+            ]
+          },
+          {
+            key: 'cat_set_on_save',
+            label: 'Setear frecuencia y modo en la radio al guardar un QSO',
+            type: 'checkbox'
+          },
+          {
+            type: 'note',
+            label:
+              'Elegí el modelo de tu radio y WT Log arranca rigctld (hamlib) automáticamente en 127.0.0.1:4532 — igual que WSJT-X. Dispositivo serie: el puerto CAT de la radio (IC-7300 por USB aparece como COMx en Windows o /dev/ttyUSBx en Linux; baudrate típico 115200). Si ya hay un rigctld corriendo en ese puerto, WT Log se conecta a él como cliente. Si dejás el modelo en "Externo", WT Log usa un rigctld externo en 127.0.0.1:4532. WT Log lee frecuencia/modo para autocompletar el formulario y, si activás la opción, también los setea al guardar. Para compartir la radio con WSJT-X/JTDX: en ellos elegí Rig "Hamlib NET rigctl" y servidor 127.0.0.1:4532 — así todos usan el mismo rigctld y nadie más abre el puerto serie.'
           }
         ]
       }
@@ -267,12 +327,22 @@ function Field({ field, value, onChange }) {
           })}
         </select>
       ) : (
-        <input
-          type={field.type}
-          placeholder={field.placeholder}
-          value={value ?? ''}
-          onChange={(e) => onChange(e.target.value)}
-        />
+        <>
+          <input
+            type={field.type}
+            placeholder={field.placeholder}
+            list={field.datalist ? `dl-${field.key}` : undefined}
+            value={value ?? ''}
+            onChange={(e) => onChange(e.target.value)}
+          />
+          {field.datalist && (
+            <datalist id={`dl-${field.key}`}>
+              {field.datalist.map((p) => (
+                <option key={p} value={p} />
+              ))}
+            </datalist>
+          )}
+        </>
       )}
     </label>
   )
@@ -289,7 +359,8 @@ Field.propTypes = {
         PropTypes.shape({ value: PropTypes.string, label: PropTypes.string })
       ])
     ),
-    placeholder: PropTypes.string
+    placeholder: PropTypes.string,
+    datalist: PropTypes.arrayOf(PropTypes.string)
   }).isRequired,
   value: PropTypes.string,
   onChange: PropTypes.func.isRequired
@@ -492,12 +563,17 @@ export function SettingsModal({ onClose, operator, onOperatorChange }) {
   const [addingNew, setAddingNew] = useState(false)
   const [newCallsign, setNewCallsign] = useState('')
   const [operatorError, setOperatorError] = useState('')
+  const [serialPorts, setSerialPorts] = useState([])
 
   const refreshOperators = () => window.api.operators.list().then(setOperators)
 
   useEffect(() => {
     refreshOperators()
+    window.api.cat.listPorts().then(setSerialPorts).catch(() => {})
   }, [])
+
+  const withPorts = (f) =>
+    f.key === 'cat_device' && serialPorts.length ? { ...f, datalist: serialPorts } : f
 
   const handleOperatorSelect = (e) => {
     setOperatorError('')
@@ -674,7 +750,7 @@ export function SettingsModal({ onClose, operator, onOperatorChange }) {
                     {field.row.map((f) => (
                       <Field
                         key={f.key}
-                        field={f}
+                        field={withPorts(f)}
                         value={settings[f.key]}
                         onChange={(value) => setSetting(f.key, value)}
                       />
@@ -683,7 +759,7 @@ export function SettingsModal({ onClose, operator, onOperatorChange }) {
                 ) : (
                   <Field
                     key={field.key}
-                    field={field}
+                    field={withPorts(field)}
                     value={settings[field.key]}
                     onChange={(value) => setSetting(field.key, value)}
                   />
