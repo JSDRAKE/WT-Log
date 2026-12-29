@@ -20,7 +20,52 @@ export function ContactEditModal({ contact, operator, onClose }) {
     return BANDS.find((b) => freq >= b.min && freq <= b.max)?.name || ''
   })
   const [busy, setBusy] = useState(false)
+  const [lookupBusy, setLookupBusy] = useState(false)
+  const [lookupMsg, setLookupMsg] = useState('')
   const [error, setError] = useState('')
+
+  const handleLookup = async () => {
+    const cs = form.callsign.trim()
+    if (cs.length < 3) {
+      setLookupMsg('Indicativo muy corto para buscar')
+      return
+    }
+    setLookupBusy(true)
+    setLookupMsg('')
+    try {
+      const res = await window.api.lookupCallsign(cs, operator || null)
+      if (res?.ok) {
+        setForm((f) => ({
+          ...f,
+          name: res.name || f.name,
+          locator: res.locator || f.locator
+        }))
+        setLookupMsg(`Datos actualizados desde ${res.service === 'qrz' ? 'QRZ' : 'HAMQTH'}`)
+      } else {
+        setLookupMsg(res?.message || 'Sin datos en QRZ/HAMQTH')
+      }
+    } catch {
+      setLookupMsg('Error al consultar los servicios')
+    } finally {
+      setLookupBusy(false)
+    }
+  }
+
+  const handleDelete = async () => {
+    if (
+      !window.confirm(
+        `¿Eliminar el QSO con ${contact.callsign} del ${String(contact.datetime).slice(0, 10)}?`
+      )
+    )
+      return
+    setBusy(true)
+    try {
+      await window.api.contacts.remove(contact.id, operator)
+      onClose()
+    } finally {
+      setBusy(false)
+    }
+  }
 
   const set = (field) => (e) => setForm((f) => ({ ...f, [field]: e.target.value }))
 
@@ -126,17 +171,28 @@ export function ContactEditModal({ contact, operator, onClose }) {
           <div className="row">
             <label>
               Indicativo
-              <input
-                type="text"
-                value={form.callsign}
-                onChange={(e) =>
-                  setForm((f) => ({
-                    ...f,
-                    callsign: e.target.value.toUpperCase().replace(/[^A-Z0-9/]/g, '')
-                  }))
-                }
-                required
-              />
+              <span className="callsign-lookup">
+                <input
+                  type="text"
+                  value={form.callsign}
+                  onChange={(e) =>
+                    setForm((f) => ({
+                      ...f,
+                      callsign: e.target.value.toUpperCase().replace(/[^A-Z0-9/]/g, '')
+                    }))
+                  }
+                  required
+                />
+                <button
+                  type="button"
+                  className="lookup-btn"
+                  onClick={handleLookup}
+                  disabled={busy || lookupBusy}
+                  title="Actualizar nombre y locator desde QRZ/HAMQTH"
+                >
+                  {lookupBusy ? '…' : '🔍'}
+                </button>
+              </span>
             </label>
             <label>
               Nombre
@@ -167,14 +223,23 @@ export function ContactEditModal({ contact, operator, onClose }) {
             </label>
           </div>
 
+          {lookupMsg && <p className="export-modal-hint">{lookupMsg}</p>}
           {error && <p className="error">{error}</p>}
 
           <div className="export-modal-actions">
+            <button
+              type="button"
+              className="btn-secondary delete"
+              onClick={handleDelete}
+              disabled={busy || lookupBusy}
+            >
+              Eliminar
+            </button>
             <button type="button" className="btn-secondary" onClick={onClose} disabled={busy}>
               Cancelar
             </button>
-            <button type="submit" className="btn-primary" disabled={busy}>
-              {busy ? 'Guardando…' : 'Guardar cambios'}
+            <button type="submit" className="btn-primary" disabled={busy || lookupBusy}>
+              {busy ? 'Guardando…' : 'Guardar'}
             </button>
           </div>
         </form>
