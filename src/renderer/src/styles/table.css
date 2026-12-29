@@ -71,3 +71,17 @@ td.empty {
   z-index: 2;
 }
 
+
+tbody tr.clickable {
+  cursor: pointer;
+}
+
+.log-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.log-enrich-msg {
+  margin: 0 0 10px;
+}
