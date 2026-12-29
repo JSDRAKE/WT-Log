@@ -14,7 +14,7 @@ function formatDateTime(iso) {
   })} UTC`
 }
 
-export function ContactTable({ contacts, onDelete, onEdit, limit }) {
+export function ContactTable({ contacts, onDelete, onEdit, onRowDoubleClick, limit }) {
   // `limit` is the reveal batch: starts showing that many rows and
   // appends another batch each time the scroll nears the bottom.
   const batch = limit || contacts.length || 10
@@ -51,7 +51,11 @@ export function ContactTable({ contacts, onDelete, onEdit, limit }) {
         </thead>
         <tbody>
           {visible.map((c) => (
-            <tr key={c.id}>
+            <tr
+              key={c.id}
+              className={onRowDoubleClick ? 'clickable' : undefined}
+              onDoubleClick={onRowDoubleClick ? () => onRowDoubleClick(c) : undefined}
+            >
               <td>{formatDateTime(c.datetime)}</td>
               <td>{c.frequency_khz} kHz</td>
               <td>{c.mode}</td>
@@ -105,5 +109,6 @@ ContactTable.propTypes = {
   ).isRequired,
   onDelete: PropTypes.func,
   onEdit: PropTypes.func,
+  onRowDoubleClick: PropTypes.func,
   limit: PropTypes.number
 }
