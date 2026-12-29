@@ -66,6 +66,19 @@ Al cargar un indicativo en el formulario (debounce de 900 ms) se consulta autom�
 
 Todo QSO recibido por UDP (WSJT-X/JTDX o N1MM/DXLog) pasa por la **búsqueda automática de indicativos** (QRZ → HAMQTH) antes de guardarse, completando nombre y grid locator que el programa externo no envió. Best-effort: si la búsqueda falla, el QSO se guarda igual.
 
+### Control de CAT — hamlib (rigctld)
+
+Integración CAT mediante **rigctld**, el demonio de control de radio del proyecto hamlib, por TCP en `127.0.0.1:4532` (`src/main/cat.js`):
+
+- **Cliente primero**: si ya hay un rigctld corriendo en ese puerto (p. ej. el que levanta WSJT-X/JTDX), WT Log se conecta como cliente en lugar de abrir el puerto serie — varios programas comparten la misma radio sin conflicto.
+- Si no hay ninguno, WT Log **lanza el rigctld incluido en el paquete** con el modelo, dispositivo serie y baudrate configurados, y lo cierra al salir.
+- Lectura periódica de frecuencia y modo (`cat_poll_ms`) propagada al renderer como `cat:state`.
+- **Formulario**: la frecuencia de la radio autocompleta banda y frecuencia. El **modo no se sincroniza** — la radio solo reporta sidebands (USB/LSB/CW) mientras los modos reales (FT8, RTTY, PSK31…) los conocen los programas digitales y se eligen manualmente.
+- **Comandos a la radio**: elegir una banda o presionar Enter en el campo frecuencia envía la frecuencia y el modo correspondiente (USB ≥10 MHz / LSB <10 MHz para SSB y modos digitales).
+- **Set-on-save**: con `cat_set_on_save` activo, guardar un QSO comanda la radio a esa frecuencia y modo.
+- Configuración por perfil en **Configuración → Hardware → CAT (hamlib)**: toggle de habilitación, desplegable con ~38 modelos populares y su ID hamlib (IC-7300, IC-7610, FT-891, K4…), puerto serie (con datalist de puertos detectados), baudrate y set-on-save.
+- Cola de comandos secuencial (rigctld no tiene IDs de request) y comandos de escritura en mayúscula (`F <Hz>` / `M <modo>`).
+
 ### Exportación ADIF
 
 - **Archivo → Exportar ADIF** (`Ctrl+Shift+E`) abre un modal con:
@@ -93,12 +106,12 @@ Todo QSO recibido por UDP (WSJT-X/JTDX o N1MM/DXLog) pasa por la **búsqueda aut
 
 ## Stack técnico
 
-| Capa | Tecnología |
-|---|---|
-| Main | Electron 44, `node:sqlite` (SQLite nativo, sin dependencias nativas) |
-| Renderer | React 19, Vite |
-| Build | electron-vite + electron-builder |
-| Empaquetado | pnpm |
+| Capa        | Tecnología                                                           |
+| ----------- | -------------------------------------------------------------------- |
+| Main        | Electron 44, `node:sqlite` (SQLite nativo, sin dependencias nativas) |
+| Renderer    | React 19, Vite                                                       |
+| Build       | electron-vite + electron-builder                                     |
+| Empaquetado | pnpm                                                                 |
 
 ### Arquitectura
 
@@ -110,6 +123,7 @@ src/
 │   ├── services.js        # QRZ XML API, HAMQTH API v2, QRZ Logbook, serialización ADIF
 │   ├── wsjtx.js           # Protocolo UDP binario WSJT-X/JTDX
 │   ├── n1mm.js            # Protocolo UDP XML N1MM/DXLog
+│   ├── cat.js             # Control CAT vía rigctld (hamlib) TCP en 127.0.0.1:4532
 │   ├── spacewx.js         # Clima espacial (spaceweather.live)
 │   └── menu.js            # Menú nativo de la aplicación
 ├── preload/
@@ -176,15 +190,17 @@ pnpm format    # Prettier
 
 Todo se guarda en la base del perfil activo (**Configuración**):
 
-| Sección | Contenido |
-|---|---|
-| **Estación** | Nombre de estación, operador, nombre, dirección, zonas CQ/ITU, grid locator, email |
-| **Base de datos** | Gestión de perfiles y archivos `.db` por operador |
-| **Proveedores Externos** | Credenciales QRZ.com y HAMQTH.com + Probar conexión |
-| **Base de Datos Externo** | API Key de QRZ Logbook, checkbox de subida automática, subida masiva de pendientes |
-| **Audio y Keyer / CAT / Conexiones** | Campos de hardware e integración (almacenamiento para funciones futuras) |
-| **Aplicaciones → WSJTX/JTDX** | Recepción UDP de WSJT-X/JTDX (puerto, default 2237) |
-| **Aplicaciones → Otros / N1MM** | Recepción UDP de N1MM/DXLog (puerto, default 12060) |
+| Sección                                  | Contenido                                                                          |
+| ---------------------------------------- | ---------------------------------------------------------------------------------- |
+| **Estación**                             | Nombre de estación, operador, nombre, dirección, zonas CQ/ITU, grid locator, email |
+| **Base de datos**                        | Gestión de perfiles y archivos `.db` por operador                                  |
+| **Proveedores Externos**                 | Credenciales QRZ.com y HAMQTH.com + Probar conexión                                |
+| **Base de Datos Externo**                | API Key de QRZ Logbook, checkbox de subida automática, subida masiva de pendientes |
+| **Hardware → CAT (hamlib)**              | Control CAT con rigctld: modelo de radio, puerto serie, baudrate, set-on-save      |
+| **Integración de Software → Conexiones** | Envío UDP saliente de QSOs a Log4OM/N1MM/DXLog (formato N1MM o ADIF)               |
+| **Hardware → Audio y Keyer**             | Campos de hardware (almacenamiento para funciones futuras)                         |
+| **Aplicaciones → WSJTX/JTDX**            | Recepción UDP de WSJT-X/JTDX (puerto, default 2237)                                |
+| **Aplicaciones → Otros / N1MM**          | Recepción UDP de N1MM/DXLog (puerto, default 12060)                                |
 
 ### Configuración en programas externos
 
@@ -194,26 +210,32 @@ Todo se guarda en la base del perfil activo (**Configuración**):
 
 **DXLog:** `Options → Broadcast` → activar QSOs con formato N1MM + configurar puerto.
 
+**Control CAT (hamlib):** en WSJT-X/JTDX elija `Rig → Hamlib NET rigctl` y servidor `127.0.0.1:4532` para compartir el mismo rigctld que WT Log — así ningún programa abre el puerto serie por su cuenta.
+
+**Log4OM (recepción):** `Settings → Software Integration → Connections → UDP Inbound` → agregar `[UDP_INBOUND][N1MM_MESSAGE][PUERTO]` con el mismo puerto configurado en WT Log (o `ADIF_MESSAGE` si el formato de envío es ADIF).
+
 ---
 
 ## Estructura de contactos
 
-| Columna | Descripción |
-|---|---|
-| `datetime` | Fecha/hora del QSO (ISO UTC) |
-| `frequency_khz` | Frecuencia en kHz |
-| `mode` | Modo (SSB, CW, FT8…) |
-| `callsign` | Indicativo del contacto |
-| `name` | Nombre |
-| `rst_sent` / `rst_rcvd` | Reportes RST |
-| `locator` | Grid locator Maidenhead |
-| `station` | Estación propia |
-| `operator` | Indicativo del perfil dueño |
-| `notes` | Notas/comentarios |
-| `ext_state` | JSON por servicio externo (`qrz`, `n1mm`…) |
+| Columna                 | Descripción                                |
+| ----------------------- | ------------------------------------------ |
+| `datetime`              | Fecha/hora del QSO (ISO UTC)               |
+| `frequency_khz`         | Frecuencia en kHz                          |
+| `mode`                  | Modo (SSB, CW, FT8…)                       |
+| `callsign`              | Indicativo del contacto                    |
+| `name`                  | Nombre                                     |
+| `rst_sent` / `rst_rcvd` | Reportes RST                               |
+| `locator`               | Grid locator Maidenhead                    |
+| `station`               | Estación propia                            |
+| `operator`              | Indicativo del perfil dueño                |
+| `notes`                 | Notas/comentarios                          |
+| `ext_state`             | JSON por servicio externo (`qrz`, `n1mm`…) |
 
 ---
 
 ## Licencia
 
 MIT — JSDRAKE (LU9WT)
+
+El paquete incluye binarios de **hamlib** (`rigctld`) bajo licencia GPL/LGPL, necesarios para el control CAT. Sus archivos de licencia viajan junto a los binarios en `resources/rigctld/`.
