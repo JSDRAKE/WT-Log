@@ -7,6 +7,7 @@ const api = {
     list: (operator) => ipcRenderer.invoke('contacts:list', operator),
     add: (contact) => ipcRenderer.invoke('contacts:add', contact),
     update: (id, operator, fields) => ipcRenderer.invoke('contacts:update', id, operator, fields),
+    enrich: (operator) => ipcRenderer.invoke('contacts:enrich', operator),
     remove: (id, operator) => ipcRenderer.invoke('contacts:delete', id, operator)
   },
   operators: {
@@ -37,6 +38,11 @@ const api = {
     const listener = () => callback()
     ipcRenderer.on(channel, listener)
     return () => ipcRenderer.removeListener(channel, listener)
+  },
+  onEnrichProgress: (callback) => {
+    const listener = (_event, info) => callback(info)
+    ipcRenderer.on('contacts:enrich-progress', listener)
+    return () => ipcRenderer.removeListener('contacts:enrich-progress', listener)
   },
   onContactsChanged: (callback) => {
     const listener = () => callback()
