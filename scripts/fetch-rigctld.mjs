@@ -45,7 +45,7 @@ function fetchWindows() {
 }
 
 // Shared libs we never bundle: provided by every Linux userland.
-const LINUX_SYSTEM_LIBS = new Set([
+const LINUX_SYSTEM_LIBS = [
   'linux-vdso',
   'ld-linux',
   'libc.so',
@@ -57,7 +57,7 @@ const LINUX_SYSTEM_LIBS = new Set([
   'libresolv',
   'libanl',
   'ld64.so'
-])
+]
 
 function collectLinuxLibs() {
   const ldd = execSync('ldd /usr/bin/rigctld', { encoding: 'utf8' })
