@@ -542,7 +542,7 @@ export function ManualModal({ onClose }) {
           <section className="manual-section">
             <h3>16. Acerca de</h3>
             <p>
-              WT Log — Libro de Guardia para Radioaficionados. Versión <strong>1.0.0</strong>.
+              WT Log — Libro de Guardia para Radioaficionados. Versión <strong>1.0.1</strong>.
             </p>
             <p>
               Autor: <strong>JSDRAKE — LU9WT</strong> ·{' '}

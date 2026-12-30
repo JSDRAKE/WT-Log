@@ -1,7 +1,7 @@
 {
   "name": "wt-log",
   "productName": "WT Log",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "packageManager": "pnpm@12.31.0",
   "description": "Libro de Guardia para Radioaficionados",
   "license": "MIT",
