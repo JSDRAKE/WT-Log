@@ -12,6 +12,7 @@ const MULTICAST_GROUP = '239.255.0.0'
 
 let socket = null
 let onQsoLogged = null
+let retryTimer = null
 
 class Reader {
   constructor(buf, offset) {
@@ -112,26 +113,52 @@ export function parseQsoLogged(buf) {
 export function startWsJtx({ port, onQso }) {
   stopWsJtx()
   onQsoLogged = onQso
-  socket = dgram.createSocket({ type: 'udp4', reuseAddr: true })
-  socket.on('message', (msg) => {
-    try {
-      const qso = parseQsoLogged(msg)
-      if (qso) onQsoLogged?.(qso)
-    } catch (err) {
-      console.error('[wsjtx] failed to parse datagram:', err.message)
-    }
-  })
-  socket.on('error', (err) => console.error('[wsjtx] UDP socket error:', err.message))
-  socket.bind(port, '0.0.0.0', () => {
-    try {
-      socket.addMembership(MULTICAST_GROUP)
-    } catch {
-      // not multicast — unicast/broadcast still works
-    }
-  })
+  let attempts = 0
+
+  const bind = () => {
+    socket = dgram.createSocket({ type: 'udp4', reuseAddr: true })
+    socket.on('message', (msg) => {
+      try {
+        const qso = parseQsoLogged(msg)
+        if (qso) onQsoLogged?.(qso)
+      } catch (err) {
+        console.error('[wsjtx] failed to parse datagram:', err.message)
+      }
+    })
+    socket.on('error', (err) => {
+      console.error('[wsjtx] UDP socket error:', err.message)
+      // Transient bind failures (port still held by a previous instance
+      // shutting down, etc.) — retry instead of leaving the listener dead.
+      const code = err.code || ''
+      if ((code === 'EACCES' || code === 'EADDRINUSE') && attempts < 15) {
+        attempts++
+        try {
+          socket.close()
+        } catch {
+          // already closed
+        }
+        socket = null
+        retryTimer = setTimeout(bind, 1000)
+      }
+    })
+    socket.bind(port, '0.0.0.0', () => {
+      attempts = 0
+      console.log(`[wsjtx] escuchando UDP en 0.0.0.0:${port}`)
+      try {
+        socket.addMembership(MULTICAST_GROUP)
+      } catch {
+        // not multicast — unicast/broadcast still works
+      }
+    })
+  }
+  bind()
 }
 
 export function stopWsJtx() {
+  if (retryTimer) {
+    clearTimeout(retryTimer)
+    retryTimer = null
+  }
   if (socket) {
     try {
       socket.close()
