@@ -7,6 +7,7 @@ import dgram from 'node:dgram'
 
 let socket = null
 let onMessage = null
+let retryTimer = null
 
 function decodeEntities(s) {
   return s
@@ -85,20 +86,44 @@ export function parseN1mmMessage(buf) {
 export function startN1mm({ port, onMessage: cb }) {
   stopN1mm()
   onMessage = cb
-  socket = dgram.createSocket({ type: 'udp4', reuseAddr: true })
-  socket.on('message', (msg) => {
-    try {
-      const parsed = parseN1mmMessage(msg)
-      if (parsed) onMessage?.(parsed)
-    } catch (err) {
-      console.error('[n1mm] failed to parse datagram:', err.message)
-    }
-  })
-  socket.on('error', (err) => console.error('[n1mm] UDP socket error:', err.message))
-  socket.bind(port, '0.0.0.0')
+  let attempts = 0
+
+  const bind = () => {
+    socket = dgram.createSocket({ type: 'udp4', reuseAddr: true })
+    socket.on('message', (msg) => {
+      try {
+        const parsed = parseN1mmMessage(msg)
+        if (parsed) onMessage?.(parsed)
+      } catch (err) {
+        console.error('[n1mm] failed to parse datagram:', err.message)
+      }
+    })
+    socket.on('error', (err) => {
+      console.error('[n1mm] UDP socket error:', err.message)
+      // Transient bind failures (port still held by a previous instance
+      // shutting down, etc.) — retry instead of leaving the listener dead.
+      const code = err.code || ''
+      if ((code === 'EACCES' || code === 'EADDRINUSE') && attempts < 15) {
+        attempts++
+        try {
+          socket.close()
+        } catch {
+          // already closed
+        }
+        socket = null
+        retryTimer = setTimeout(bind, 1000)
+      }
+    })
+    socket.bind(port, '0.0.0.0')
+  }
+  bind()
 }
 
 export function stopN1mm() {
+  if (retryTimer) {
+    clearTimeout(retryTimer)
+    retryTimer = null
+  }
   if (socket) {
     try {
       socket.close()
